@@ -36,6 +36,6 @@ export function cleanWeatherData(hill_id: number, hourly: OpenMeteoHourly): Clea
     wind_gusts_10m: safeNum(hourly.wind_gusts_10m?.[i]),
     snowfall: safeNum(hourly.snowfall?.[i]),
     rain: safeNum(hourly.rain?.[i]),
-    snow_depth: safeNum(hourly.rain?.[i]),
+    snow_depth: safeNum(hourly.snow_depth?.[i]),
   }));
 }

@@ -44,7 +44,7 @@ export default function WeatherSky({
 
             <svg className="ridge" viewBox="0 0 1440 300" aria-hidden>
                 <path
-                    fill="rgba(255,255,255,0.45)"
+                    fill="rgba(255,255,255,0.65)"
                     d="M0 300V170l120-70 90 50 130-110 130 90 90-40 140 80 120-110 140 90 120-70 120 60 120-70 120 60v170Z"
                 />
                 <path
