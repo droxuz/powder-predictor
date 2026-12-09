@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --snow: #F5F9FD;
+  --ink: #1B2A4A;
+  --pine: #2F6B4F;
+  --sun: #FFC93C;
+  --signal: #E8453C;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-snow: var(--snow);
+  --color-ink: var(--ink);
+  --color-pine: var(--pine);
+  --color-sun: var(--sun);
+  --color-signal: var(--signal);
+  --font-sans: var(--font-nunito);
+  --font-display: var(--font-bowlby);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, Helvetica, sans-serif;
+  background: var(--snow);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}
+
+/* Weather sky: background, particles and ridge for WeatherSky.tsx */
+
+.sky { position: relative; overflow: hidden; isolation: isolate; color: var(--ink); }
+.sky-snow { background: linear-gradient(#9FB0CC, #DCE4F0); }
+.sky-rain { background: linear-gradient(#566B80, #93A5B4); color: #fff; }
+.sky-sun { background: linear-gradient(#3FA2E8, #B5E0FB); }
+.sky-night { background: linear-gradient(#141E3C, #3B4A78); color: #fff; }
+
+.ridge { position: absolute; bottom: -1px; left: 0; width: 100%; height: auto; z-index: 1; pointer-events: none; }
+
+/* Particles: each <i> is a full-height column whose ::after is the flake/drop
+   at its bottom edge, so translating the column moves the flake top → bottom. */
+.fx { position: absolute; inset: 0 -20%; pointer-events: none; transform: skewX(calc(var(--wind, 0) * -0.4deg)); }
+.fx i { position: absolute; top: 0; height: 100%; width: var(--s); animation: fall var(--d) linear infinite; }
+.fx i::after { content: ""; position: absolute; bottom: 0; left: 0; }
+
+.sky-snow .fx i::after {
+  width: var(--s); height: var(--s); border-radius: 50%; background: #fff;
+  animation: sway 3s ease-in-out infinite alternate;
+  animation-delay: inherit;
+}
+.sky-rain .fx i::after { width: 1.5px; height: 16px; border-radius: 1px; background: rgba(255, 255, 255, 0.55); }
+
+.sky-night .fx i { height: auto; top: var(--y); animation: twinkle 3s ease-in-out infinite alternate; }
+.sky-night .fx i::after { position: static; display: block; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
+
+.sun {
+  position: absolute; top: -12%; right: -8%; width: clamp(220px, 38vw, 540px); aspect-ratio: 1; border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--sun) 0 24%, transparent 25%),
+    repeating-conic-gradient(rgba(255, 233, 150, 0.45) 0 7deg, transparent 7deg 20deg);
+  mask: radial-gradient(circle, #000 40%, transparent 70%);
+  animation: spin 90s linear infinite;
+}
+.moon {
+  position: absolute; top: 14%; right: 34%; width: clamp(56px, 8vw, 110px); aspect-ratio: 1; border-radius: 50%;
+  box-shadow: inset -22px 10px 0 0 #F6EFC8;
+}
+
+@keyframes fall { from { transform: translateY(-102%); } to { transform: translateY(0); } }
+@keyframes sway { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+@keyframes twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx i, .fx i::after, .sun { animation-play-state: paused; }
 }

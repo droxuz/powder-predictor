@@ -1,158 +1,86 @@
 "use client";
 
-import HillCard from '../../components/HillCard';
-import { useState, useEffect } from 'react';
-import SkeletonHills from "@/components/SkeletonHills"
-
-type hillOverview = {
-    id: number;
-    name: string;
-    location: string;
-    latitude: number;
-    longitude: number;
-    description: string | null;
-    daily_snowfall: null | number;
-    daily_rain: null | number;
-    min_temp: null | number;
-    max_temp: null | number;
-    max_wind: null | number;
-    max_powder_score: null | number;
-    avg_powder_score: null | number;
-    lift_risk: "Low" | "Moderate" | "High" | null;
-    best_window: string | null;
-    why_bullets: string[] | null;
-    open_time: string | null;
-    close_time: string | null;
-};
+import Link from "next/link";
+import WeatherSky from "@/components/WeatherSky";
+import SiteNav from "@/components/SiteNav";
+import ScoreSticker from "@/components/ScoreSticker";
+import { useApi } from "@/lib/useApi";
+import { type HillOverview, fmt, isOpenNow, tier, weatherFrom, weatherIcon } from "@/lib/hills";
 
 export default function HillsPage() {
-    const [hills, setHills] = useState<hillOverview[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { data: hills, error, loading } = useApi<HillOverview[]>("/api/hills");
 
-    useEffect(() => {
-        async function fetchHills() {
-            try {
-                const resp = await fetch("/api/hills");
-                const data = await resp.json();
-                if (data.success) {
-                    setHills(data.data);
-                } else {
-                    console.error("Failed to fetch hills:", data.message);
-                }
-            } catch (error) {
-                console.error("Error fetching hills:", error);
-            } finally {
-                setLoading(false);
-            }
-        }
-        fetchHills();
-    }, []);
-
-    const hillsWithScores = hills.filter(h => h.avg_powder_score !== null);
-    const bestHill = hillsWithScores.length
-        ? hillsWithScores.reduce((a, b) =>
-            (a.avg_powder_score ?? 0) > (b.avg_powder_score ?? 0) ? a : b)
-        : null;
-    const avgScore = hillsWithScores.length
-        ? hillsWithScores.reduce((sum, h) => sum + (h.avg_powder_score ?? 0), 0) / hillsWithScores.length
-        : null;
-    const totalSnow = hills.reduce((sum, h) => sum + (h.daily_snowfall ?? 0), 0);
+    const snow = hills?.reduce((s, h) => s + (h.daily_snowfall ?? 0), 0) ?? 0;
+    const rain = hills?.reduce((s, h) => s + (h.daily_rain ?? 0), 0) ?? 0;
+    const wind = hills?.length ? Math.max(...hills.map((h) => h.max_wind ?? 0)) : 0;
 
     return (
-        <div
-            className="min-h-screen bg-slate-950 text-slate-100 relative overflow-hidden"
-            style={{ fontFamily: "'DM Sans', sans-serif" }}
-        >
-            {/* Google Font import via style tag trick */}
-            <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Bebas+Neue&display=swap');`}</style>
-
-            {/* Background atmosphere */}
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-sky-900/20 blur-[120px]" />
-                <div className="absolute bottom-0 right-0 h-64 w-64 rounded-full bg-cyan-900/15 blur-3xl" />
-                {/* Subtle grid lines */}
-                <div
-                    className="absolute inset-0 opacity-[0.03]"
-                    style={{
-                        backgroundImage: 'linear-gradient(#94a3b8 1px, transparent 1px), linear-gradient(90deg, #94a3b8 1px, transparent 1px)',
-                        backgroundSize: '60px 60px',
-                    }}
-                />
-            </div>
-
-            {/* Header */}
-            <header className="relative z-10 pt-14 pb-8 px-6 max-w-7xl mx-auto">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                    <div>
-                        <p
-                            className="text-xs tracking-[0.3em] uppercase text-sky-400 mb-2 font-medium"
-                        >
-                            Ontario · Today's Conditions
-                        </p>
-                        <h1
-                            className="text-6xl sm:text-7xl text-white leading-none tracking-wide"
-                            style={{ fontFamily: "'Bebas Neue', sans-serif" }}
-                        >
-                            Ski Hills
-                        </h1>
-                    </div>
-                    <p className="text-slate-400 text-sm max-w-xs text-right hidden sm:block">
-                        Live powder scores updated daily from forecast data across Ontario's ski resorts.
+        <>
+            <WeatherSky weather={weatherFrom(snow, rain)} wind={wind}>
+                <SiteNav />
+                <header className="mx-auto max-w-6xl px-6 pt-6 pb-[clamp(6rem,18vw,15rem)]">
+                    <h1 className="font-display text-[clamp(2.75rem,7vw,5.5rem)] leading-none">Today on the hills</h1>
+                    <p className="mt-4 max-w-lg text-lg font-semibold opacity-90">
+                        {hills
+                            ? `${hills.length} Ontario hills, ranked by today's best powder score. ${snow > 0 ? `${snow.toFixed(0)} cm of new snow between them.` : "No new snow yet today."}`
+                            : "Checking the forecast for every hill."}
                     </p>
-                </div>
+                </header>
+            </WeatherSky>
 
-                {/* Divider */}
-                <div className="mt-6 h-px bg-gradient-to-r from-sky-500/50 via-slate-700 to-transparent" />
-
-                {/* Summary stats bar */}
-                {!loading && hills.length > 0 && (
-                    <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {[
-                            { label: "Hills Tracked", value: hills.length.toString() },
-                            { label: "Best Today", value: bestHill?.name ?? "--" },
-                            { label: "Avg Score", value: avgScore !== null ? avgScore.toFixed(0) : "--" },
-                            { label: "Total Snowfall", value: totalSnow > 0 ? `${totalSnow.toFixed(0)} cm` : "--" },
-                        ].map(({ label, value }) => (
-                            <div
-                                key={label}
-                                className="rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 backdrop-blur"
-                            >
-                                <p className="text-[10px] uppercase tracking-widest text-slate-500 mb-1">{label}</p>
-                                <p className="text-lg font-semibold text-sky-300 truncate">{value}</p>
-                            </div>
-                        ))}
-                    </div>
+            <main className="mx-auto max-w-6xl px-6 pb-20">
+                {error && (
+                    <p className="rounded-2xl bg-signal/10 p-6 font-bold text-signal">
+                        Couldn&rsquo;t load the hills: {error}. Refresh the page to try again.
+                    </p>
                 )}
-            </header>
 
-            
-            <main className="relative z-10 max-w-7xl mx-auto px-6 pb-16">
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                    {loading
-                        ? [...Array(6)].map((_, i) => <SkeletonHills key={i} />)
-                        : hills.map((hill, i) => (
-                            <div
-                                key={hill.id}
-                                style={{
-                                    animationDelay: `${i * 60}ms`,
-                                    animation: 'fadeSlideUp 0.4s ease both',
-                                }}
-                            >
-                                <HillCard hill={hill} />
-                            </div>
-                        ))
-                    }
-                </div>
+                <ol className="divide-y-4 divide-dotted divide-ink/10">
+                    {loading &&
+                        [0, 1, 2, 3].map((i) => <li key={i} className="h-28 animate-pulse rounded-3xl bg-ink/5 my-3" />)}
+
+                    {hills?.map((h, i) => {
+                        const weather = weatherFrom(h.daily_snowfall, h.daily_rain);
+                        const open = isOpenNow(h.open_time, h.close_time);
+                        return (
+                            <li key={h.id}>
+                                <Link
+                                    href={`/hills/${h.id}`}
+                                    className="grid grid-cols-[2rem_1fr_auto] items-center gap-4 rounded-3xl px-2 py-6 transition-colors hover:bg-white sm:grid-cols-[3rem_1fr_auto_auto] sm:px-4"
+                                >
+                                    <span className="font-display text-2xl text-ink/30">{i + 1}</span>
+
+                                    <div className="min-w-0">
+                                        <p className="font-display text-2xl leading-tight sm:text-3xl">
+                                            {h.name} <span aria-label={weather}>{weatherIcon[weather]}</span>
+                                        </p>
+                                        <p className="mt-1 font-semibold text-ink/60">
+                                            {h.location ?? "Ontario"}
+                                            {open !== null && (
+                                                <span className={`ml-3 font-bold ${open ? "text-pine" : "text-signal"}`}>
+                                                    ● {open ? `Open until ${h.close_time}` : `Opens ${h.open_time}`}
+                                                </span>
+                                            )}
+                                        </p>
+                                    </div>
+
+                                    <dl className="col-span-3 row-start-2 flex flex-wrap gap-x-6 gap-y-1 pl-12 text-sm font-semibold text-ink/70 sm:col-span-1 sm:row-start-auto sm:pl-0 sm:text-right">
+                                        <div><dt className="inline">Snow </dt><dd className="inline font-extrabold text-ink">{fmt(h.daily_snowfall, " cm", 1)}</dd></div>
+                                        <div><dt className="inline">Temp </dt><dd className="inline font-extrabold text-ink">{fmt(h.min_temp)} to {fmt(h.max_temp, "°C")}</dd></div>
+                                        <div><dt className="inline">Lift risk </dt><dd className="inline font-extrabold text-ink">{h.lift_risk ?? "--"}</dd></div>
+                                        {h.best_window && <div><dt className="inline">Best </dt><dd className="inline font-extrabold text-ink">{h.best_window}</dd></div>}
+                                    </dl>
+
+                                    <div className="col-start-3 row-start-1 flex items-center gap-3 sm:col-start-auto sm:row-start-auto">
+                                        <span className="hidden font-extrabold md:inline">{tier(h.max_powder_score).label}</span>
+                                        <ScoreSticker score={h.max_powder_score} small />
+                                    </div>
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ol>
             </main>
-
-            
-            <style>{`
-                @keyframes fadeSlideUp {
-                    from { opacity: 0; transform: translateY(16px); }
-                    to   { opacity: 1; transform: translateY(0); }
-                }
-            `}</style>
-            
-        </div>
+        </>
     );
 }

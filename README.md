@@ -1,36 +1,145 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Powder-Predictor
 
-## Getting Started
+A small Next.js web app that estimates snow conditions at ski hills around the GTA. It pulls a 7-day hourly forecast for each hill from [Open-Meteo](https://open-meteo.com/), gives every hour a powder score from 0 to 100, and shows which hill looks best today and when to go.
 
-First, run the development server:
+## Table of Contents
+* [Features](#features)
+* [Tech Stack](#tech-stack)
+* [How It Works](#how-it-works)
+* [Powder Score](#powder-score)
+* [Installation & Guide](#installation--guide)
+* [API Routes](#api-routes)
+* [Project Structure](#project-structure)
 
+## Features
+* **Home page**: today's best hill, with its score, temperature range, new snow and best time window, plus a short explanation of what goes into the score.
+* **Hills list** (`/hills`): every hill ranked by today's peak powder score, with snowfall, temperatures, wind and lift risk.
+* **Hill detail** (`/hills/[id]`): daily stats, hours of operation, and hourly forecast charts (powder score, temperature, wind, gusts, snowfall, rain, snow depth) over 24 hours, 3 days or 7 days.
+* **Best window**: the best 2-hour block during operating hours where the average score is 40 or higher.
+* **Lift risk**: Low / Moderate / High, based on the day's peak wind speed (under 40 km/h, under 65 km/h, 65+ km/h).
+* **"Why" bullets**: plain-language reasons behind each hill's score (fresh snow, melt risk, rain, wind).
+
+## Tech Stack
+* [Next.js 16](https://nextjs.org/) (App Router) with React 19 and TypeScript
+* [Tailwind CSS 4](https://tailwindcss.com/)
+* [Recharts](https://recharts.org/) for forecast charts
+* [Neon](https://neon.tech/) serverless Postgres via `@neondatabase/serverless`
+* [Open-Meteo Forecast API](https://open-meteo.com/en/docs) for weather data (free, no API key)
+* GitHub Actions for the daily data refresh
+
+## How It Works
+A GitHub Actions workflow (`.github/workflows/sync.yml`) runs once a day at 04:00 UTC and can also be started by hand. It calls three protected API routes in order:
+
+1. **`/api/sync-weather`**: fetches the hourly 7-day forecast (temperature, wind, gusts, snowfall, rain, snow depth) for every hill in the `hills` table and upserts it into `hill_conditions`.
+2. **`/api/predictor-score`**: scores every upcoming forecast hour and upserts the results into `powder_prediction_score`.
+3. **`/api/clean-up-weather`**: deletes forecast and score rows for hours that have already passed.
+
+The pages read from `/api/hills` and `/api/hills/[id]`, which aggregate the stored data for the current day in the `America/Toronto` time zone.
+
+## Powder Score
+Each hour starts at 50 and is adjusted by the forecast (see `src/db-connection/powder-score-calculator.ts`):
+
+| Factor | Effect |
+| --- | --- |
+| Snow base | Under 0.10 m of snow on the ground scores 0, regardless of anything else |
+| Temperature | Best between −3 and −15 °C; above 0 °C takes points off quickly |
+| Snowfall | More fresh snow adds more points, with a bonus when it's cold enough to stay light |
+| Rain | Any rain costs points; freezing rain costs the most |
+| Wind & gusts | Points off as wind passes 15 km/h and gusts pass 25 km/h |
+
+The final score is clamped to 0–100.
+
+## Installation & Guide
+
+### Prerequisites
+* Node.js 20+
+* A Postgres database (the project uses [Neon](https://neon.tech/), which has a free tier)
+
+### 1. Clone and install
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/droxuz/powder-predictor.git
+cd powder-predictor
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Set up the database
+Run the schema in `src/sql-schema/schema.sql` against your database. It creates three tables:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+* `hills`: name, location, coordinates, description and hours of operation
+* `hill_conditions`: hourly forecast data per hill
+* `powder_prediction_score`: hourly score per hill
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Then add the hills you want to track, for example:
 
-## Learn More
+```sql
+INSERT INTO hills (name, location, latitude, longitude, description, open_time, close_time)
+VALUES ('Example Hill', 'Example, ON', 44.0000, -79.0000, 'Short description', '09:00', '21:00');
+```
 
-To learn more about Next.js, take a look at the following resources:
+### 3. Configure environment variables
+Create a `.env` file in the project root:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```env
+DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+SECRET_KEY_CRON=some-long-random-string
+APP_BASE_URL=http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string |
+| `SECRET_KEY_CRON` | Bearer token the sync, score and cleanup routes require |
+| `APP_BASE_URL` | Base URL of the deployed app (used by the GitHub Actions workflow) |
 
-## Deploy on Vercel
+### 4. Run the app
+```bash
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Open [http://localhost:3000](http://localhost:3000).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 5. Load forecast data
+The database starts empty. To fill it locally, call the routes in order with your secret:
+
+```bash
+curl -H "Authorization: Bearer $SECRET_KEY_CRON" http://localhost:3000/api/sync-weather
+curl -H "Authorization: Bearer $SECRET_KEY_CRON" http://localhost:3000/api/predictor-score
+curl -H "Authorization: Bearer $SECRET_KEY_CRON" http://localhost:3000/api/clean-up-weather
+```
+
+### 6. Daily refresh (deployed)
+For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `SECRET_KEY_CRON` as repository secrets under **Settings → Secrets and variables → Actions**.
+
+### Scripts
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production |
+| `npm run start` | Serve the production build |
+| `npm run lint` | Run ESLint |
+
+## API Routes
+| Route | Auth | Description |
+| --- | --- | --- |
+| `GET /api/hills` | None | All hills with today's summary, score, lift risk, best window and reasons, sorted by peak score |
+| `GET /api/hills/[id]` | None | One hill's daily summary plus hourly data for the next 7 days |
+| `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
+| `GET /api/predictor-score` | Bearer | Calculate and store powder scores |
+| `GET /api/clean-up-weather` | Bearer | Delete past forecast hours |
+
+## Project Structure
+```
+src/
+├── app/
+│   ├── api/                 # API routes (see above)
+│   ├── hills/               # Hills list and hill detail pages
+│   ├── layout.tsx
+│   └── page.tsx             # Home page
+├── components/              # UI components and forecast charts
+├── db-connection/
+│   ├── db.ts                # Neon client
+│   ├── clean-weather.ts     # Normalizes Open-Meteo responses
+│   └── powder-score-calculator.ts
+├── lib/                     # Shared hill helpers and data-fetching hook
+└── sql-schema/schema.sql    # Database schema
+```
