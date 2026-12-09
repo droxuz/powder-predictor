@@ -1,5 +1,7 @@
 # Powder-Predictor
 
+[Powder-Predictor Link](https://powder-predictor.vercel.app/)
+
 A small Next.js web app that estimates snow conditions at ski hills around the GTA. It pulls a 7-day hourly forecast for each hill from [Open-Meteo](https://open-meteo.com/), gives every hour a powder score from 0 to 100, and shows which hill looks best today and when to go.
 
 ## Table of Contents

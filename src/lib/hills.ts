@@ -67,7 +67,7 @@ export function weatherFrom(snow: number | null, rain: number | null, at = new D
     const r = rain ?? 0;
     if (s > 0 || r > 0) return s >= r ? "snow" : "rain";
     const hour = torontoMinutes(at) / 60;
-    return hour >= 7 && hour < 18 ? "sun" : "night";
+    return hour >= 7 && hour < 17 ? "sun" : "night";
 }
 
 export const weatherIcon: Record<Weather, string> = { snow: "❄️", rain: "🌧️", sun: "☀️", night: "🌙" };
