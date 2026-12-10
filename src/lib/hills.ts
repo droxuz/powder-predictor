@@ -65,7 +65,7 @@ export function isOpenNow(open: string | null, close: string | null) {
 export function weatherFrom(snow: number | null, rain: number | null, at = new Date()): Weather {
     const s = snow ?? 0;
     const r = rain ?? 0;
-    if (s > 0 || r > 0) return s >= r ? "snow" : "rain";
+    if (s > 3 || r > 3) return s >= r ? "snow" : "rain";
     const hour = torontoMinutes(at) / 60;
     return hour >= 7 && hour < 17 ? "sun" : "night";
 }
@@ -85,7 +85,7 @@ export function currentSlot(hourly: HourlySlot[]) {
 export function tier(score: number | null) {
     if (score === null) return { label: "No data yet", bg: "#C9D3E3", fg: "#1B2A4A" };
     if (score >= 80) return { label: "Powder day", bg: "#2F7D57", fg: "#FFFFFF" };
-    if (score >= 65) return { label: "Good turns", bg: "#2A7BC0", fg: "#FFFFFF" };
+    if (score >= 65) return { label: "Good enough", bg: "#2A7BC0", fg: "#FFFFFF" };
     if (score >= 45) return { label: "Mixed bag", bg: "#FFC93C", fg: "#1B2A4A" };
     return { label: "Skip it", bg: "#E8453C", fg: "#FFFFFF" };
 }

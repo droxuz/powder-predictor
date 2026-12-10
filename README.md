@@ -65,11 +65,14 @@ npm install
 ```
 
 ### 2. Set up the database
-Run the schema in `src/sql-schema/schema.sql` against your database. It creates three tables:
+Run the schema in `src/sql-schema/schema.sql` against your database. It creates six tables:
 
 * `hills`: name, location, coordinates, description and hours of operation
 * `hill_conditions`: hourly forecast data per hill
 * `powder_prediction_score`: hourly score per hill
+* `users`: usernames and scrypt password hashes (plain passwords are never stored)
+* `sessions`: SHA-256 hashes of login session tokens, with an expiry
+* `condition_reports`: rider reports of snow conditions per hill, and the rider's own 1 to 10 score
 
 Then add the hills you want to track, for example:
 
@@ -125,6 +128,10 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | --- | --- | --- |
 | `GET /api/hills` | None | All hills with today's summary, score, lift risk, best window and reasons, sorted by peak score |
 | `GET /api/hills/[id]` | None | One hill's daily summary plus hourly data for the next 7 days |
+| `GET /api/hills/[id]/reports` | None | Rider condition reports for one hill from the last 3 days |
+| `POST /api/hills/[id]/reports` | Session | Post a condition report (one per hill every 24 hours) |
+| `POST /api/users` | None | Sign up and log in |
+| `GET` / `POST` / `DELETE /api/session` | Session for GET and DELETE | Current user, log in, log out |
 | `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
 | `GET /api/predictor-score` | Bearer | Calculate and store powder scores |
 | `GET /api/clean-up-weather` | Bearer | Delete past forecast hours |
@@ -140,6 +147,7 @@ src/
 ├── components/              # UI components and forecast charts
 ├── db-connection/
 │   ├── db.ts                # Neon client
+│   ├── auth.ts              # Password hashing and login sessions
 │   ├── clean-weather.ts     # Normalizes Open-Meteo responses
 │   └── powder-score-calculator.ts
 ├── lib/                     # Shared hill helpers and data-fetching hook

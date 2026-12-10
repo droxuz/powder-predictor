@@ -7,6 +7,7 @@ import WeatherSky from "@/components/WeatherSky";
 import SiteNav from "@/components/SiteNav";
 import ScoreSticker from "@/components/ScoreSticker";
 import HillForecastCharts from "@/components/HillForecastCharts";
+import ConditionReports from "@/components/ConditionReports";
 import { useApi } from "@/lib/useApi";
 import { type HillDetail, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
 
@@ -83,6 +84,8 @@ export default function HillDetailPage() {
                             </div>
                         ))}
                     </dl>
+
+                    <ConditionReports hillId={hill.id} />
                 </main>
             )}
 

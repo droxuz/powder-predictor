@@ -40,3 +40,35 @@ CREATE TABLE powder_prediction_score (
 
 CREATE INDEX idx_pow_scores_hill_time
 ON powder_prediction_score(hill_id, timestamp);
+
+-- Accounts and rider condition reports
+
+-- Passwords are never stored: password_hash holds "scrypt$<salt hex>$<hash hex>".
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(24) NOT NULL UNIQUE
+        CHECK (username ~ '^[a-z0-9_]{3,24}$'),
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- token_hash is the SHA-256 of the session cookie, so a leaked table can't be used to log in.
+CREATE TABLE sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE condition_reports (
+    id SERIAL PRIMARY KEY,
+    hill_id INT NOT NULL REFERENCES hills(id) ON DELETE CASCADE,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    condition VARCHAR(16) NOT NULL
+        CHECK (condition IN ('powder', 'packed', 'groomed', 'icy', 'slushy')),
+    user_score SMALLINT CHECK (user_score BETWEEN 1 AND 10),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_reports_hill_time ON condition_reports(hill_id, created_at DESC);
