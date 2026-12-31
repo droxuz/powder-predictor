@@ -186,13 +186,13 @@ export async function GET(
             success: true,
             data: hill,
         });
-    } catch (error: any) {
+    } catch (error) {
         console.error("Failed to fetch hill detail:", error);
 
         return Response.json(
             {
                 success: false,
-                message: error?.message || "Failed to fetch hill detail",
+                message: "Failed to fetch hill detail",
             },
             { status: 500 }
         );

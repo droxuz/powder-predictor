@@ -1,11 +1,10 @@
 import { sql } from "@/db-connection/db";
+import { isCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request){
-  const auth = req.headers.get("authorization");
-
-  if (auth !== `Bearer ${process.env.SECRET_KEY_CRON}`) {
+  if (!isCronRequest(req)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -31,7 +30,7 @@ export async function GET(req: Request){
       message: "Old forecast hours removed"
     });
 
-  } catch (error: any) {
+  } catch (error) {
     try {
       await sql`ROLLBACK`;
     } catch { }
@@ -41,7 +40,7 @@ export async function GET(req: Request){
     return Response.json(
       {
         success: false,
-        message: error?.message || "Cleanup failed",
+        message: "Cleanup failed",
       },
       { status: 500 }
     );

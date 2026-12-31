@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: "0 4 * * *" # Daily at 04:00 UTC (11 PM EST / 12 AM EDT, Toronto).
   workflow_dispatch:
+permissions: {}
 jobs:
   build: 
     name: API Calls

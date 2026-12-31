@@ -180,7 +180,8 @@ export async function GET() {
 
         return Response.json({ success: true, message: "Success", data: hills });
 
-    } catch (error: any) {
-        return Response.json({ success: false, message: "Failed to fetch hills: " + error }, { status: 500 });
+    } catch (error) {
+        console.error("Failed to fetch hills:", error);
+        return Response.json({ success: false, message: "Failed to fetch hills" }, { status: 500 });
     }
 }

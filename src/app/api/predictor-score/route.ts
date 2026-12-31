@@ -1,5 +1,6 @@
 import {sql} from "@/db-connection/db";
 import { calculatePowderScore } from "@/db-connection/powder-score-calculator";
+import { isCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -60,8 +61,7 @@ async function upsertPowderScores(rows: PowderScoreRow[]) {
 }
 
 export async function GET(req: Request){
-    const auth = req.headers.get("authorization");
-    if( auth !== `Bearer ${process.env.SECRET_KEY_CRON}`) {
+    if (!isCronRequest(req)) {
         return Response.json({error: "Unauthorized"}, {status: 401});
     }
     try {
