@@ -10,6 +10,7 @@ export default defineConfig({
       DATABASE_URL: "postgresql://test:test@db.invalid/test",
       BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
       BETTER_AUTH_URL: "http://localhost:3000",
+      NEXT_PUBLIC_EMAIL_ENABLED: "true",
       RESEND_API_KEY: "test-key",
       EMAIL_FROM: "Powder Predictor <test@example.com>",
     },

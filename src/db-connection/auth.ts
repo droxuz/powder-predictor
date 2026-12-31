@@ -4,11 +4,34 @@ import { after } from "next/server";
 import { sql } from "@/db-connection/db";
 import { neonDialect } from "@/db-connection/neon-dialect";
 import { sendEmail } from "@/lib/email";
-import { NAME_ERROR, PASSWORD_MAX, PASSWORD_MIN, isName } from "@/lib/validation";
+import { EMAIL_ENABLED } from "@/lib/email-enabled";
+import { EMAIL_MAX, NAME_ERROR, PASSWORD_ERROR, PASSWORD_MAX, PASSWORD_MIN, isName, isPassword } from "@/lib/validation";
 
 const baseURL = () => process.env.BETTER_AUTH_URL ?? process.env.APP_BASE_URL ?? "http://localhost:3000";
 
 const HOUR = 3600;
+
+const refuse = (message: string) => new APIError("BAD_REQUEST", { message });
+
+/** What Better Auth does not check itself, for each route that needs more. */
+const CHECKS: Record<string, (body: Record<string, unknown>) => Promise<void> | void> = {
+    "/sign-up/email": async ({ name, email, password, image }) => {
+        if (!isName(name)) throw refuse(NAME_ERROR);
+        if (!isPassword(password)) throw refuse(PASSWORD_ERROR);
+        if (String(email).length > EMAIL_MAX) throw refuse("That email address is too long.");
+        if (image !== undefined) throw refuse("Profile images are not supported.");
+        // A unique index backs this up when two sign-ups race.
+        const [taken] = await sql`SELECT 1 FROM "user" WHERE "name" = ${name}`;
+        if (taken) throw refuse("That username is taken.");
+    },
+    "/reset-password": ({ newPassword }) => {
+        if (!isPassword(newPassword)) throw refuse(PASSWORD_ERROR);
+    },
+    // Without this, a session under a day old could delete the account with no password.
+    "/delete-user": ({ password }) => {
+        if (typeof password !== "string" || !password) throw refuse("Enter your password to delete your account.");
+    },
+};
 
 function createAuth() {
     return betterAuth({
@@ -18,11 +41,11 @@ function createAuth() {
         database: { dialect: neonDialect(sql), type: "postgres" },
         emailAndPassword: {
             enabled: true,
-            requireEmailVerification: true,
+            requireEmailVerification: EMAIL_ENABLED,
             minPasswordLength: PASSWORD_MIN,
             maxPasswordLength: PASSWORD_MAX,
             revokeSessionsOnPasswordReset: true,
-            sendResetPassword: ({ user, token }) =>
+            sendResetPassword: !EMAIL_ENABLED ? undefined : ({ user, token }) =>
                 sendEmail({
                     to: user.email,
                     subject: "Reset your Powder Predictor password",
@@ -36,9 +59,9 @@ function createAuth() {
                 }),
         },
         emailVerification: {
-            sendOnSignUp: true,
+            sendOnSignUp: EMAIL_ENABLED,
             autoSignInAfterVerification: true,
-            sendVerificationEmail: ({ user, url }) =>
+            sendVerificationEmail: !EMAIL_ENABLED ? undefined : ({ user, url }) =>
                 sendEmail({
                     to: user.email,
                     subject: "Confirm your email for Powder Predictor",
@@ -62,15 +85,15 @@ function createAuth() {
             },
         },
         hooks: {
-            // Names are public beside reports, so they follow one safe pattern.
             before: createAuthMiddleware(async (ctx) => {
-                const setsName = ctx.path === "/sign-up/email" || (ctx.path === "/update-user" && ctx.body?.name !== undefined);
-                if (setsName && !isName(ctx.body?.name)) throw new APIError("BAD_REQUEST", { message: NAME_ERROR });
+                await CHECKS[ctx.path]?.(ctx.body ?? {});
             }),
         },
         advanced: {
             // Vercel sets this header itself, so a client cannot fake its address.
             ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
+            // The default, but Better Auth drops it under test. Said here so tests check it too.
+            disableOriginCheck: false,
             useSecureCookies: true,
             defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax" },
             // Emails go out after the reply, so its timing does not show whether an address has an account.
@@ -100,7 +123,7 @@ export type Member = { id: string; name: string; email: string };
 /** The signed-in member, checked against the session table on every call. */
 export async function currentMember(req: Request): Promise<Member | null> {
     const session = await getAuth()?.api.getSession({ headers: req.headers });
-    if (!session?.user.emailVerified) return null;
+    if (!session || (EMAIL_ENABLED && !session.user.emailVerified)) return null;
     const { id, name, email } = session.user;
     return { id, name, email };
 }

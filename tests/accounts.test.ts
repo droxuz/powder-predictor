@@ -70,6 +70,12 @@ describe("sign up and sign in", () => {
         expect((await res.json()).message).toMatch(/^Usernames are/);
     });
 
+    it.each(["short", "correct horse battery", "nouppercase7!", "Fresh-Snow7-Too-Long"])("rejects the password %j", async (password) => {
+        const res = await auth("sign-up/email", { name: "weak", email: "weak@example.com", password });
+        expect(res.status).toBe(400);
+        expect((await res.json()).message).toMatch(/^Passwords must be/);
+    });
+
     it("stores no readable password", async () => {
         const rows = await sql`SELECT password FROM "account"`;
         expect(rows.length).toBeGreaterThan(0);
@@ -120,11 +126,12 @@ describe("account control", () => {
         await auth("request-password-reset", { email: "forgetful@example.com" });
         const token = (await emailTo("forgetful@example.com", /Reset/)).match(/token=(\S+)/)![1];
 
-        const change = () => auth("reset-password", { token, newPassword: "a brand new password" });
+        const change = () => auth("reset-password", { token, newPassword: "Brand-New8Pass" });
+        expect((await auth("reset-password", { token, newPassword: "weakpassword" })).status).toBe(400);
         expect((await change()).status).toBe(200);
         expect(await me(cookie)).toBeNull();
         expect((await login("forgetful@example.com")).status).toBe(401);
-        expect((await login("forgetful@example.com", "a brand new password")).status).toBe(200);
+        expect((await login("forgetful@example.com", "Brand-New8Pass")).status).toBe(200);
         expect((await change()).status).toBe(400);
     });
 

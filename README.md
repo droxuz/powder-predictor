@@ -131,6 +131,7 @@ SECRET_KEY_CRON=some-long-random-string
 APP_BASE_URL=http://localhost:3000
 BETTER_AUTH_SECRET=another-long-random-string
 BETTER_AUTH_URL=http://localhost:3000
+NEXT_PUBLIC_EMAIL_ENABLED=false
 RESEND_API_KEY=
 EMAIL_FROM="Powder Predictor <hello@your-domain>"
 ```
@@ -142,7 +143,8 @@ EMAIL_FROM="Powder Predictor <hello@your-domain>"
 | `APP_BASE_URL` | Base URL of the deployed app (used by the GitHub Actions workflow) |
 | `BETTER_AUTH_SECRET` | Signs sessions. Use at least 32 random characters. Without it, accounts are off and public pages still work |
 | `BETTER_AUTH_URL` | The site's own address, used in email links. Falls back to `APP_BASE_URL` |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Send confirmation and reset emails through [Resend](https://resend.com/). In development, an email with no key is printed to the console |
+| `NEXT_PUBLIC_EMAIL_ENABLED` | `true` turns on email confirmation and password reset. Anything else leaves them off: sign-up logs the member straight in, and nobody can reset a forgotten password. Rebuild after changing it. Members who joined while it was off must confirm their email once it is on |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Used only when email is on. Send confirmation and reset emails through [Resend](https://resend.com/). In development, an email with no key is printed to the console |
 
 ### 4. Run the app
 ```bash
@@ -182,7 +184,7 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `GET /api/hills/[id]` | None | One hill's daily summary plus hourly data for the next 7 days |
 | `GET /api/hills/[id]/reports` | None | Rider condition reports for one hill from the last 3 days |
 | `POST /api/hills/[id]/reports` | Session | Post a condition report (one per hill every 24 hours) |
-| `/api/auth/*` | Varies | Better Auth: sign up, confirm email, log in and out, reset password, delete account |
+| `/api/auth/*` | Varies | Better Auth: sign up, confirm email, log in and out, reset password, delete account. Its other routes answer 404 |
 | `GET /api/session` | None | The signed-in member, or null |
 | `GET /api/me/hills` | Session | The member's saved hills |
 | `PUT` / `DELETE /api/me/hills/[id]` | Session | Save a hill with an optional alert mark, or remove it |

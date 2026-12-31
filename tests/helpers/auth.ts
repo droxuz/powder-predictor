@@ -2,7 +2,7 @@ import { expect, vi } from "vitest";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
 
 const ORIGIN = "http://localhost:3000";
-export const PASSWORD = "correct horse battery";
+export const PASSWORD = "Fresh-Snow7";
 
 type Email = { to: string[]; subject: string; text: string };
 export const inbox: Email[] = [];

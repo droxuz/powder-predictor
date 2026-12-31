@@ -5,8 +5,26 @@ export const NAME_ERROR = "Usernames are 3 to 24 lowercase letters, numbers or u
 const NAME_RULE = new RegExp(`^${NAME_PATTERN}$`);
 export const isName = (value: unknown) => typeof value === "string" && NAME_RULE.test(value);
 
-export const PASSWORD_MIN = 10;
-export const PASSWORD_MAX = 128;
+/** The longest address email can deliver to. */
+export const EMAIL_MAX = 254;
+
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 16;
+// String.raw keeps the backslashes, which a plain string would drop.
+export const PASSWORD_PATTERN = String.raw`(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{${PASSWORD_MIN},${PASSWORD_MAX}}`;
+export const PASSWORD_ERROR = `Passwords must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters, with a lowercase letter, an uppercase letter, a number and a symbol, and no spaces.`;
+const PASSWORD_RULE = new RegExp(`^${PASSWORD_PATTERN}$`, "u");
+export const isPassword = (value: unknown) => typeof value === "string" && PASSWORD_RULE.test(value);
+
+/** PASSWORD_PATTERN one requirement at a time, for the checklist. A test keeps the two in step. */
+export const PASSWORD_RULES = [
+    { label: `${PASSWORD_MIN} to ${PASSWORD_MAX} characters`, test: new RegExp(`^[^]{${PASSWORD_MIN},${PASSWORD_MAX}}$`, "u") },
+    { label: "A lowercase letter", test: /[a-z]/ },
+    { label: "An uppercase letter", test: /[A-Z]/ },
+    { label: "A number", test: /\d/ },
+    { label: "A symbol, like ! or #", test: /[^A-Za-z0-9\s]/ },
+    { label: "No spaces", test: /^\S+$/ },
+];
 
 export const CONDITIONS = ["powder", "packed", "groomed", "icy", "slushy"] as const;
 export type Condition = (typeof CONDITIONS)[number];

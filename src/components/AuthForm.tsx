@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import NewPasswordField from "@/components/NewPasswordField";
 import { FormError, field, primary, textButton, useSubmit } from "@/components/form";
+import { EMAIL_ENABLED } from "@/lib/email-enabled";
 import { RequestError, authPost } from "@/lib/send";
-import { NAME_ERROR, NAME_PATTERN, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation";
+import { EMAIL_MAX, NAME_ERROR, NAME_PATTERN } from "@/lib/validation";
 
 type Mode = "login" | "signup" | "forgot";
 
@@ -26,6 +28,7 @@ export default function AuthForm({ onDone }: { onDone: () => void }) {
             onDone();
         } else if (mode === "signup") {
             await authPost("sign-up/email", { name: form.get("name"), email, password, callbackURL: "/account" });
+            if (!EMAIL_ENABLED) return onDone();
             setNotice(`Check ${email} for a link to confirm your address.`);
         } else {
             await authPost("request-password-reset", { email });
@@ -75,21 +78,13 @@ export default function AuthForm({ onDone }: { onDone: () => void }) {
                 )}
                 <label className="block font-bold">
                     Email
-                    <input name="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+                    <input name="email" type="email" required maxLength={EMAIL_MAX} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
                 </label>
-                {mode !== "forgot" && (
+                {mode === "signup" && <NewPasswordField label="Password" />}
+                {mode === "login" && (
                     <label className="block font-bold">
                         Password
-                        <input
-                            name="password"
-                            type="password"
-                            required
-                            minLength={PASSWORD_MIN}
-                            maxLength={PASSWORD_MAX}
-                            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                            className={field}
-                        />
-                        {mode === "signup" && <span className="mt-1 block text-sm text-ink/60">At least {PASSWORD_MIN} characters. Any characters work.</span>}
+                        <input name="password" type="password" required autoComplete="current-password" className={field} />
                     </label>
                 )}
                 <FormError error={unverified ? new Error("Confirm your email first. The link is in your inbox.") : error} />
@@ -104,7 +99,7 @@ export default function AuthForm({ onDone }: { onDone: () => void }) {
             <p className="flex flex-wrap justify-center gap-x-6 gap-y-2 font-semibold">
                 {mode !== "login" && <button type="button" onClick={() => switchTo("login")} className={textButton}>Log in</button>}
                 {mode !== "signup" && <button type="button" onClick={() => switchTo("signup")} className={textButton}>Sign up</button>}
-                {mode === "login" && <button type="button" onClick={() => switchTo("forgot")} className={textButton}>Forgot password?</button>}
+                {mode === "login" && EMAIL_ENABLED && <button type="button" onClick={() => switchTo("forgot")} className={textButton}>Forgot password?</button>}
             </p>
         </div>
     );

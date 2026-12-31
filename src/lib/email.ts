@@ -1,3 +1,5 @@
+import { EMAIL_ENABLED } from "@/lib/email-enabled";
+
 type Email = { to: string; subject: string; text: string };
 
 /**
@@ -5,6 +7,7 @@ type Email = { to: string; subject: string; text: string };
  * person at the form, because that would show whether an address has an account.
  */
 export async function sendEmail({ to, subject, text }: Email) {
+    if (!EMAIL_ENABLED) return;
     const key = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM;
     if (!key || !from) {
