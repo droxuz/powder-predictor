@@ -224,7 +224,7 @@ describe("WeatherSky layout and weather states", () => {
 describe("page integration via shared WeatherSky", () => {
     it.each([
         ["day", NOON_TORONTO, "sun"],
-        ["night", NIGHT_TORONTO, "night"],
+        ["night", NIGHT_TORONTO, "moon"],
     ] as const)("home page renders SiteNav once and puts %s body before header and Best bet card", (_label, at, cls) => {
         vi.setSystemTime(at);
         mockUseApi.mockReturnValue({ data: [makeOverview()], error: null, loading: false });
@@ -251,7 +251,7 @@ describe("page integration via shared WeatherSky", () => {
     it.each([
         ["loading", null, true, NOON_TORONTO, "sun"],
         ["loaded day", [makeOverview()], false, NOON_TORONTO, "sun"],
-        ["loaded night", [makeOverview()], false, NIGHT_TORONTO, "night"],
+        ["loaded night", [makeOverview()], false, NIGHT_TORONTO, "moon"],
     ] as const)("/hills (%s) renders SiteNav once and places %s before header", (_state, data, loading, at, cls) => {
         vi.setSystemTime(at);
         mockUseApi.mockReturnValue({ data, error: null, loading });
@@ -264,9 +264,9 @@ describe("page integration via shared WeatherSky", () => {
 
     it.each([
         ["loading day", true, false, NOON_TORONTO, "sun"],
-        ["loading night", true, false, NIGHT_TORONTO, "night"],
+        ["loading night", true, false, NIGHT_TORONTO, "moon"],
         ["long name day", false, true, NOON_TORONTO, "sun"],
-        ["long name night", false, true, NIGHT_TORONTO, "night"],
+        ["long name night", false, true, NIGHT_TORONTO, "moon"],
     ] as const)("/hills/[id] (%s) renders SiteNav once and places %s before header and ScoreSticker", (_state, loading, withLongName, at, cls) => {
         vi.setSystemTime(at);
         mockUseApi.mockReturnValue({
