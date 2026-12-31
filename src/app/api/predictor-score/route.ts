@@ -1,4 +1,5 @@
 import { sql } from "@/db-connection/db";
+import { type LatestBases, baseDepthAt, trustedBase } from "@/lib/base-depth";
 import { isCronRequest } from "@/lib/cron-auth";
 import { type ModelState, type OpeningHours, type ScoredHour, runHill } from "@/lib/hill-model";
 import type { WeatherHour } from "@/lib/open-meteo";
@@ -28,15 +29,17 @@ const saveScores = (hillId: number, hours: ScoredHour[]) => sql`
         part_powder = EXCLUDED.part_powder,
         density = EXCLUDED.density`;
 
-type Hill = OpeningHours & { id: number; state: ModelState };
+type Hill = OpeningHours & LatestBases & { id: number; state: ModelState };
 
 export async function GET(req: Request) {
     if (!isCronRequest(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        const now = new Date();
         // A hill with no state has never synced, so there is nothing to score yet.
         const [hills, conditions] = await sql.transaction([
-            sql`SELECT h.id, h.open_time, h.close_time, s.state FROM hills h JOIN hill_state s ON s.hill_id = h.id`,
+            sql`SELECT h.id, h.open_time, h.close_time, s.state, b.*
+                FROM hills h JOIN hill_state s ON s.hill_id = h.id JOIN latest_bases b ON b.hill_id = h.id`,
             sql`SELECT c.*, to_json(c.timestamp AT TIME ZONE 'UTC') #>> '{}' || 'Z' AS time
                 FROM hill_conditions c JOIN hill_state s ON s.hill_id = c.hill_id
                 WHERE c.timestamp > s.as_of
@@ -46,7 +49,8 @@ export async function GET(req: Request) {
 
         const writes = (hills as Hill[]).flatMap((hill) => {
             const hours = (hoursByHill.get(hill.id) ?? []) as WeatherHour[];
-            const { scored } = runHill(hill.state, hours, hill);
+            const base = trustedBase(hill, now);
+            const { scored } = runHill(hill.state, hours, hill, (time, modelCm) => baseDepthAt(base, time, modelCm));
             return scored.length > 0 ? [saveScores(hill.id, scored)] : [];
         });
         if (writes.length > 0) await sql.transaction(writes);

@@ -15,7 +15,7 @@ const FACTORS = [
 
 export default function Home() {
     const { data: hills } = useApi<HillOverview[]>("/api/hills");
-    const pick = hills?.[0];
+    const pick = hills?.find((h) => !h.closed);
     const weather = pick ? weatherFrom(pick.daily_snowfall, pick.daily_rain) : "snow";
 
     return (

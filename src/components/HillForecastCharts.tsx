@@ -43,7 +43,7 @@ const metricConfig: Record<string, MetricConfig> = {
     windGusts: { label: "Gusts", unit: " km/h", decimals: 0 },
     snowfall: { label: "Snowfall", unit: " cm", decimals: 1 },
     rain: { label: "Rain", unit: " mm", decimals: 1 },
-    snowDepth: { label: "Snow depth", unit: " cm", decimals: 1 },
+    snowDepth: { label: "Natural snow (weather model)", unit: " cm", decimals: 1 },
 };
 
 export function formatAxisTimestamp(timestamp: string) {

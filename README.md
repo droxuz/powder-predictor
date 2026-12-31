@@ -30,11 +30,12 @@ A small Next.js web app that estimates snow conditions at ski hills around the G
 * GitHub Actions for the daily data refresh
 
 ## How It Works
-A GitHub Actions workflow (`.github/workflows/sync.yml`) runs once a day at 04:00 UTC and can also be started by hand. It calls three protected API routes in order:
+A GitHub Actions workflow (`.github/workflows/sync.yml`) runs once a day at 04:00 UTC and can also be started by hand. It calls four protected API routes in order:
 
 1. **`/api/sync-weather`**: fetches the hourly 7-day forecast (temperature, wind, gusts, snowfall, rain, snow depth) for every hill in the `hills` table and upserts it into `hill_conditions`. It also steps each hill's snow (`hill_state`) through every finished day since the last sync. A new hill starts from 92 past days.
-2. **`/api/predictor-score`**: starts from `hill_state`, steps the snow through today and the forecast, and stores each hour's score and its parts in `powder_prediction_score`.
-3. **`/api/clean-up-weather`**: deletes forecast and score rows from days that are over.
+2. **`/api/sync-base`**: reads base depth and open status from the report pages of the hills in `src/lib/base-reports.ts`, at most twice a day each. It checks robots.txt on every run.
+3. **`/api/predictor-score`**: starts from `hill_state`, steps the snow through today and the forecast, and stores each hour's score and its parts in `powder_prediction_score`.
+4. **`/api/clean-up-weather`**: deletes forecast and score rows from days that are over.
 
 The pages read from `/api/hills` and `/api/hills/[id]`, which aggregate the stored data for the current day in the `America/Toronto` time zone. Forecast hours are stored as `timestamptz`, so each row is an exact instant.
 
@@ -52,6 +53,23 @@ The score depends on the snow a hill has built up as well as on the current weat
 | Surface | Falls with ice, warmth and rain. Fresh snow buries ice |
 | Powder | Rises with the depth of untracked snow, most for light snow near 80 kg/m³ |
 
+### Where the base depth comes from
+The score uses the first of these it has:
+
+1. The hill's own report, if it is under 5 days old.
+2. The last base an admin entered.
+3. The model: natural snow plus an estimate of snowmaking.
+
+A report or an entry fades into the model as it ages. The site shows "reported" or "estimated" with a date. Hills that report they are not running rank last.
+
+To enter a base by hand:
+
+```bash
+curl -X POST -H "Authorization: Bearer $SECRET_KEY_CRON" -H "Content-Type: application/json" \
+  -d '{"hill_id": 1, "base_low_cm": 40, "base_high_cm": 60, "is_open": true}' http://localhost:3000/api/base-reports
+```
+
+### Fresh snow and time
 A groomed hill with a full base and no new snow scores 50. Skiers, wind, melt, rain and settling use up fresh snow.
 
 A day's score is the mean over the hill's opening hours, and its peak is the best of those hours.
@@ -153,6 +171,8 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `POST /api/users` | None | Sign up and log in |
 | `GET` / `POST` / `DELETE /api/session` | Session for GET and DELETE | Current user, log in, log out |
 | `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
+| `GET /api/sync-base` | Bearer | Read base depth from hills' own report pages |
+| `POST /api/base-reports` | Bearer | Enter a hill's base depth or open status by hand |
 | `GET /api/predictor-score` | Bearer | Calculate and store powder scores |
 | `GET /api/clean-up-weather` | Bearer | Delete past forecast days |
 

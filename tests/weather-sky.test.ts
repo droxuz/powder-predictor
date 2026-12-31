@@ -69,6 +69,8 @@ const makeOverview = (overrides: Partial<HillOverview> = {}): HillOverview => ({
     max_powder_score: 72,
     avg_powder_score: 64,
     lift_risk: "Low",
+    closed: false,
+    base: null,
     best_window: "9am to 11am",
     why_bullets: null,
     open_time: "09:00",
@@ -89,6 +91,8 @@ const makeDetail = (at: Date, overrides: Partial<HillDetail> = {}): HillDetail =
     max_powder_score: 72,
     avg_powder_score: 64,
     lift_risk: "Low",
+    closed: false,
+    base: null,
     open_time: "09:00",
     close_time: "21:00",
     hourly: [

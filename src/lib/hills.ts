@@ -1,3 +1,4 @@
+import type { ShownBase } from "./base-depth.ts";
 import { clockMinutes, torontoMinutes } from "./toronto.ts";
 
 export type LiftRisk = "Low" | "Moderate" | "High" | null;
@@ -15,6 +16,9 @@ export type HillOverview = {
     max_powder_score: number | null;
     avg_powder_score: number | null;
     lift_risk: LiftRisk;
+    /** A recent report says the hill is not running. */
+    closed: boolean;
+    base: ShownBase | null;
     best_window: string | null;
     why_bullets: string[] | null;
     open_time: string | null;
@@ -83,6 +87,15 @@ export function tier(score: number | null) {
 
 export const fmt = (v: number | null, unit = "", decimals = 0) =>
     v === null ? "--" : `${v.toFixed(decimals)}${unit}`;
+
+const shortDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric" });
+
+/** "30 to 55 cm" */
+export const baseDepth = (b: ShownBase | null) =>
+    b === null ? "--" : `${b.low_cm === b.high_cm ? b.low_cm : `${b.low_cm} to ${b.high_cm}`} cm`;
+
+/** "reported Dec 31" */
+export const baseSource = (b: ShownBase) => `${b.kind} ${shortDate.format(new Date(b.date))}`;
 
 /** Forecast hours from now through the next `days` days. */
 export function nextHours(hourly: HourlySlot[], days: number) {

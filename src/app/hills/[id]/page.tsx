@@ -8,7 +8,7 @@ import ScoreSticker from "@/components/ScoreSticker";
 import HillForecastCharts from "@/components/HillForecastCharts";
 import ConditionReports from "@/components/ConditionReports";
 import { useApi } from "@/lib/useApi";
-import { type HillDetail, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
+import { type HillDetail, baseDepth, baseSource, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
 
 const RANGES = [1, 3, 7] as const;
 
@@ -21,7 +21,7 @@ export default function HillDetailPage() {
 
     const now = hill ? currentSlot(hill.hourly) : null;
     const weather = weatherFrom(now?.snowfall ?? null, now?.rain ?? null);
-    const open = hill ? isOpenNow(hill.open_time, hill.close_time) : null;
+    const open = !hill ? null : hill.closed ? false : isOpenNow(hill.open_time, hill.close_time);
 
     if (error || (!loading && !hill)) {
         return (
@@ -35,6 +35,7 @@ export default function HillDetailPage() {
 
     const stats = hill && [
         ["Peak score", fmt(hill.max_powder_score)],
+        [hill.base ? `Base, ${baseSource(hill.base)}` : "Base", baseDepth(hill.base)],
         ["New snow", fmt(hill.daily_snowfall, " cm", 1)],
         ["Rain", fmt(hill.daily_rain, " mm", 1)],
         ["Low", fmt(hill.min_temp, "°C", 1)],
@@ -69,12 +70,12 @@ export default function HillDetailPage() {
                             {hill.description ?? "No description for this hill yet."}
                         </p>
                         <p className="shrink-0 rounded-full bg-white px-5 py-3 font-extrabold shadow-[0_4px_0_#DCE4F0]">
-                            <span className={open ? "text-pine" : "text-signal"}>● {open === null ? "Hours unknown" : open ? "Open now" : "Closed now"}</span>
+                            <span className={open ? "text-pine" : "text-signal"}>● {open === null ? "Hours unknown" : hill.closed ? "Not running" : open ? "Open now" : "Closed now"}</span>
                             {hill.open_time && hill.close_time && <span className="text-ink/70">, {hill.open_time} to {hill.close_time}</span>}
                         </p>
                     </section>
 
-                    <dl className="mt-12 grid grid-cols-2 gap-y-8 sm:grid-cols-4 lg:grid-cols-7">
+                    <dl className="mt-12 grid grid-cols-2 gap-y-8 sm:grid-cols-4">
                         {stats.map(([label, value]) => (
                             <div key={label} className="border-l-4 border-dotted border-ink/15 pl-4">
                                 <dt className="text-sm font-bold text-ink/60">{label}</dt>

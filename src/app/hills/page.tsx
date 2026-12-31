@@ -4,7 +4,7 @@ import Link from "next/link";
 import WeatherSky from "@/components/WeatherSky";
 import ScoreSticker from "@/components/ScoreSticker";
 import { useApi } from "@/lib/useApi";
-import { type HillOverview, fmt, isOpenNow, tier, weatherFrom, weatherIcon } from "@/lib/hills";
+import { type HillOverview, baseDepth, baseSource, fmt, isOpenNow, tier, weatherFrom, weatherIcon } from "@/lib/hills";
 
 export default function HillsPage() {
     const { data: hills, error, loading } = useApi<HillOverview[]>("/api/hills");
@@ -20,7 +20,7 @@ export default function HillsPage() {
                     <h1 className="font-display text-[clamp(2.75rem,7vw,5.5rem)] leading-none">Today on the hills</h1>
                     <p className="mt-4 max-w-lg text-lg font-semibold opacity-90">
                         {hills
-                            ? `${hills.length} Ontario hills, ranked by today's best powder score. ${snow > 0 ? `${snow.toFixed(0)} cm of new snow between them.` : "No new snow yet today."}`
+                            ? `${hills.length} Ontario hills, ranked by today's best powder score, open hills first. ${snow > 0 ? `${snow.toFixed(0)} cm of new snow between them.` : "No new snow yet today."}`
                             : "Checking the forecast for every hill."}
                     </p>
                 </header>
@@ -39,7 +39,7 @@ export default function HillsPage() {
 
                     {hills?.map((h, i) => {
                         const weather = weatherFrom(h.daily_snowfall, h.daily_rain);
-                        const open = isOpenNow(h.open_time, h.close_time);
+                        const open = h.closed ? false : isOpenNow(h.open_time, h.close_time);
                         return (
                             <li key={h.id}>
                                 <Link
@@ -56,15 +56,21 @@ export default function HillsPage() {
                                             {h.location ?? "Ontario"}
                                             {open !== null && (
                                                 <span className={`ml-3 font-bold ${open ? "text-pine" : "text-signal"}`}>
-                                                    ● {open ? `Open until ${h.close_time}` : `Opens ${h.open_time}`}
+                                                    ● {h.closed ? "Not running" : open ? `Open until ${h.close_time}` : `Opens ${h.open_time}`}
                                                 </span>
                                             )}
                                         </p>
                                     </div>
 
-                                    <dl className="col-span-3 row-start-2 flex flex-wrap gap-x-6 gap-y-1 pl-12 text-sm font-semibold text-ink/70 sm:col-span-1 sm:row-start-auto sm:pl-0 sm:text-right">
+                                    <dl className="col-span-3 row-start-2 flex flex-wrap gap-x-6 gap-y-1 pl-12 text-sm font-semibold text-ink/70 sm:col-span-1 sm:row-start-auto sm:max-w-72 sm:justify-end sm:pl-0 sm:text-right lg:max-w-md">
                                         <div><dt className="inline">Snow </dt><dd className="inline font-extrabold text-ink">{fmt(h.daily_snowfall, " cm", 1)}</dd></div>
                                         <div><dt className="inline">Temp </dt><dd className="inline font-extrabold text-ink">{fmt(h.min_temp)} to {fmt(h.max_temp, "°C")}</dd></div>
+                                        {h.base && (
+                                            <div>
+                                                <dt className="inline">Base </dt>
+                                                <dd className="inline"><span className="font-extrabold text-ink">{baseDepth(h.base)}</span>, {baseSource(h.base)}</dd>
+                                            </div>
+                                        )}
                                         <div><dt className="inline">Lift risk </dt><dd className="inline font-extrabold text-ink">{h.lift_risk ?? "--"}</dd></div>
                                         {h.best_window && <div><dt className="inline">Best </dt><dd className="inline font-extrabold text-ink">{h.best_window}</dd></div>}
                                     </dl>

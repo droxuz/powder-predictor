@@ -1,4 +1,5 @@
 import { sql } from "@/db-connection/db";
+import { type LatestBases, isClosed, shownBase, trustedBase } from "@/lib/base-depth";
 import { type HillOverview, liftRisk } from "@/lib/hills";
 import { torontoDay } from "@/lib/toronto";
 import { whyBullets } from "@/lib/why-bullets";
@@ -8,7 +9,7 @@ const num = (value: unknown) => (value === null || value === undefined ? null : 
 /** "09:00:00" as "9:00". */
 const formatTime = (time: unknown) => (time ? String(time).slice(0, 5).replace(/^0/, "") : null);
 
-/** Today's summary for every hill, or for one, best score first. "Today" is the Ontario day containing `now`. */
+/** Today's summary for every hill, or for one. Open hills come first, then the best score. "Today" is the Ontario day containing `now`. */
 export async function hillSummaries(now: Date, hillId: number | null = null): Promise<HillOverview[]> {
     const day = torontoDay(now);
     const rows = await sql`
@@ -17,9 +18,10 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
                    (${day}::date + 1)::timestamp AT TIME ZONE 'America/Toronto' AS ends
         )
         SELECT h.id, h.name, h.location, h.latitude, h.longitude, h.description, h.open_time, h.close_time,
-               w.*, s.*, p.*, b.best_hour
+               w.*, s.*, p.*, n.base_now, b.best_hour, lb.*
         FROM hills h
         CROSS JOIN today
+        JOIN latest_bases lb ON lb.hill_id = h.id
         LEFT JOIN LATERAL (
             SELECT SUM(snowfall) AS daily_snowfall, SUM(rain) AS daily_rain,
                    MIN(temperature_2m) AS min_temp, MAX(temperature_2m) AS max_temp,
@@ -48,6 +50,10 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             LIMIT 1
         ) p ON true
         LEFT JOIN LATERAL (
+            SELECT base_cm AS base_now FROM powder_prediction_score
+            WHERE hill_id = h.id AND timestamp = date_trunc('hour', ${now.toISOString()}::timestamptz)
+        ) n ON true
+        LEFT JOIN LATERAL (
             -- The best two hours in a row that are not over, fit inside opening hours and average 40 or more.
             SELECT date_part('hour', a.timestamp AT TIME ZONE 'America/Toronto')::int AS best_hour
             FROM powder_prediction_score a
@@ -65,7 +71,9 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
         WHERE ${hillId}::int IS NULL OR h.id = ${hillId}::int
         ORDER BY s.max_powder_score DESC NULLS LAST, h.name`;
 
-    return rows.map((row) => {
+    const hills = rows.map((row) => {
+        const bases = row as LatestBases;
+        const closed = isClosed(bases, now);
         const hill = {
             id: Number(row.id),
             name: row.name,
@@ -86,7 +94,9 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
         return {
             ...hill,
             lift_risk: liftRisk(hill.max_wind),
-            best_window: row.best_hour === null ? null : `${row.best_hour}:00 – ${row.best_hour + 2}:00`,
+            closed,
+            base: shownBase(trustedBase(bases, now), row.base_now ?? row.base_cm, now),
+            best_window: closed || row.best_hour === null ? null : `${row.best_hour}:00 – ${row.best_hour + 2}:00`,
             why_bullets: row.part_base === null ? null : whyBullets({
                 base: row.part_base,
                 lift: row.part_lift,
@@ -100,4 +110,6 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             }),
         };
     });
+    // The query already ordered by score, and this sort keeps that order within each group.
+    return hills.sort((a, b) => Number(a.closed) - Number(b.closed));
 }
