@@ -50,5 +50,9 @@ async function hourlyFrom(host: string, place: Place, range: string) {
     return parseHourly(await res.json());
 }
 
-/** Seven forecast days starting today in Ontario. */
-export const fetchForecast = (place: Place) => hourlyFrom("api.open-meteo.com/v1/forecast", place, "forecast_days=7");
+/** The most past days the forecast API serves. */
+export const MAX_PAST_DAYS = 92;
+
+/** Hours from `pastDays` days ago to seven days from the start of today, in Ontario days. */
+export const fetchForecast = (place: Place, pastDays: number) =>
+    hourlyFrom("api.open-meteo.com/v1/forecast", place, `forecast_days=7&past_days=${pastDays}`);

@@ -1,5 +1,6 @@
 import { sql } from "@/db-connection/db";
 import { isCronRequest } from "@/lib/cron-auth";
+import { torontoDay } from "@/lib/toronto";
 
 export const dynamic = "force-dynamic";
 
@@ -9,14 +10,19 @@ export async function GET(req: Request){
   }
 
   try {
+    const today = torontoDay();
     await sql.transaction([
-      sql`DELETE FROM hill_conditions WHERE timestamp < date_trunc('hour', now())`,
-      sql`DELETE FROM powder_prediction_score WHERE timestamp < date_trunc('hour', now())`,
+      // Scoring starts from hill_state, so keep every hour the state has not counted yet.
+      sql`DELETE FROM hill_conditions c USING hill_state s
+          WHERE s.hill_id = c.hill_id AND c.timestamp <= s.as_of
+            AND c.timestamp < (${today}::date)::timestamp AT TIME ZONE 'America/Toronto'`,
+      sql`DELETE FROM powder_prediction_score
+          WHERE timestamp < (${today}::date)::timestamp AT TIME ZONE 'America/Toronto'`,
     ]);
 
     return Response.json({
       success: true,
-      message: "Old forecast hours removed"
+      message: "Past forecast days removed"
     });
 
   } catch (error) {

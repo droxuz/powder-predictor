@@ -36,7 +36,8 @@ describe.each([
     it("stores a 14:00 hour for a hill open 9:00 to 21:00 and returns it as 14:00", async () => {
         vi.setSystemTime(new Date(Date.parse(midnight) + 8 * 3_600_000)); // 8:00 in Toronto
         const id = await addHill("Test Hill", "09:00", "21:00");
-        const hours = hoursFrom(midnight, 7 * 24, (h) => ({ temperature_2m: h === 14 ? -14 : -5, snow_depth: 0.35 }));
+        const dayBefore = new Date(Date.parse(midnight) - 86_400_000).toISOString();
+        const hours = hoursFrom(dayBefore, 8 * 24, (h) => ({ temperature_2m: h === 24 + 14 ? -14 : -5, snow_depth: 0.35 }));
         vi.stubGlobal("fetch", async () => Response.json(openMeteoBody(hours)));
 
         expect((await sync(cron())).status).toBe(200);
@@ -87,7 +88,7 @@ describe("sync failures", () => {
         const good = await addHill("Good");
         const bad = await addHill("Bad");
         await sql`UPDATE hills SET latitude = 1 WHERE id = ${bad}`;
-        const body = openMeteoBody(hoursFrom("2026-01-15T05:00:00Z", 168, () => ({})));
+        const body = openMeteoBody(hoursFrom("2026-01-14T05:00:00Z", 192, () => ({})));
         vi.stubGlobal("fetch", async (url: string) =>
             url.includes("latitude=1&") ? new Response("upstream secret", { status: 500 }) : Response.json(body));
 

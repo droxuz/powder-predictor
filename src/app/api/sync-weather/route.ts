@@ -1,6 +1,8 @@
 import { sql } from "@/db-connection/db";
 import { isCronRequest } from "@/lib/cron-auth";
-import { type WeatherHour, fetchForecast } from "@/lib/open-meteo";
+import { type ModelState, type OpeningHours, emptyHill, runHill } from "@/lib/hill-model";
+import { MAX_PAST_DAYS, type Place, type WeatherHour, fetchForecast } from "@/lib/open-meteo";
+import { torontoDay } from "@/lib/toronto";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +24,52 @@ const saveConditions = (hillId: number, hours: WeatherHour[]) => sql`
         snowfall = EXCLUDED.snowfall,
         snow_depth = EXCLUDED.snow_depth`;
 
+const saveState = (hillId: number, asOf: string, state: ModelState) => sql`
+    INSERT INTO hill_state (hill_id, as_of, state) VALUES (${hillId}, ${asOf}, ${JSON.stringify(state)})
+    ON CONFLICT (hill_id) DO UPDATE SET as_of = EXCLUDED.as_of, state = EXCLUDED.state
+    WHERE hill_state.as_of < EXCLUDED.as_of`;
+
+type Hill = Place & OpeningHours & { id: number; as_of: Date | null; state: ModelState | null };
+
+const HOUR = 3_600_000;
+
+/** Steps the hill's snow through every finished day it has not seen, then stores today and the forecast. */
+async function syncHill(hill: Hill, now: Date) {
+    const daysBehind = hill.as_of ? Math.ceil((now.getTime() - hill.as_of.getTime()) / (24 * HOUR)) : Infinity;
+    const known = daysBehind <= MAX_PAST_DAYS;
+    const hours = await fetchForecast(hill, known ? Math.max(1, daysBehind) : MAX_PAST_DAYS);
+
+    const today = torontoDay(now);
+    const start = hours.findIndex((h) => torontoDay(new Date(h.time)) === today);
+    if (start < 1) throw new Error("Open-Meteo did not cover yesterday and today");
+
+    const seenUntil = known ? hill.as_of!.getTime() : -Infinity;
+    const past = hours.slice(0, start).filter((h) => Date.parse(h.time) > seenUntil);
+    if (known && past.length > 0 && Date.parse(past[0].time) !== seenUntil + HOUR) {
+        throw new Error("Open-Meteo left a gap after the hours already counted");
+    }
+
+    const writes = [saveConditions(hill.id, hours.slice(start))];
+    if (past.length > 0) {
+        const { state } = runHill(known ? hill.state! : emptyHill(), past, hill);
+        writes.push(saveState(hill.id, past[past.length - 1].time, state));
+    }
+    await sql.transaction(writes);
+}
+
 export async function GET(req: Request) {
     if (!isCronRequest(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
-        const hills = await sql`SELECT id, latitude, longitude FROM hills ORDER BY id`;
+        const hills = await sql`
+            SELECT h.id, h.latitude, h.longitude, h.open_time, h.close_time, s.as_of, s.state
+            FROM hills h LEFT JOIN hill_state s ON s.hill_id = h.id
+            ORDER BY h.id`;
+        const now = new Date();
         const failed: number[] = [];
         for (const hill of hills) {
             try {
-                await saveConditions(hill.id, await fetchForecast({ latitude: hill.latitude, longitude: hill.longitude }));
+                await syncHill(hill as Hill, now);
             } catch (error) {
                 console.error(`Weather sync failed for hill ${hill.id}:`, error);
                 failed.push(hill.id);

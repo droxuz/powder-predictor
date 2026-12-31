@@ -19,7 +19,7 @@ A small Next.js web app that estimates snow conditions at ski hills around the G
 * **Hill detail** (`/hills/[id]`): daily stats, hours of operation, and hourly forecast charts (powder score, temperature, wind, gusts, snowfall, rain, snow depth) over 24 hours, 3 days or 7 days.
 * **Best window**: the best 2-hour block during operating hours where the average score is 40 or higher.
 * **Lift risk**: Low / Moderate / High, based on the day's peak wind speed (under 40 km/h, under 65 km/h, 65+ km/h).
-* **"Why" bullets**: plain-language reasons behind each hill's score (fresh snow, melt risk, rain, wind).
+* **"Why" bullets**: plain-language reasons behind each hill's score (untracked snow, base, surface, lifts), read from the stored score parts.
 
 ## Tech Stack
 * [Next.js 16](https://nextjs.org/) (App Router) with React 19 and TypeScript
@@ -32,26 +32,31 @@ A small Next.js web app that estimates snow conditions at ski hills around the G
 ## How It Works
 A GitHub Actions workflow (`.github/workflows/sync.yml`) runs once a day at 04:00 UTC and can also be started by hand. It calls three protected API routes in order:
 
-1. **`/api/sync-weather`**: fetches the hourly 7-day forecast (temperature, wind, gusts, snowfall, rain, snow depth) for every hill in the `hills` table and upserts it into `hill_conditions`.
-2. **`/api/predictor-score`**: scores every upcoming forecast hour and upserts the results into `powder_prediction_score`.
-3. **`/api/clean-up-weather`**: deletes forecast and score rows for hours that have already passed.
+1. **`/api/sync-weather`**: fetches the hourly 7-day forecast (temperature, wind, gusts, snowfall, rain, snow depth) for every hill in the `hills` table and upserts it into `hill_conditions`. It also steps each hill's snow (`hill_state`) through every finished day since the last sync. A new hill starts from 92 past days.
+2. **`/api/predictor-score`**: starts from `hill_state`, steps the snow through today and the forecast, and stores each hour's score and its parts in `powder_prediction_score`.
+3. **`/api/clean-up-weather`**: deletes forecast and score rows from days that are over.
 
 The pages read from `/api/hills` and `/api/hills/[id]`, which aggregate the stored data for the current day in the `America/Toronto` time zone. Forecast hours are stored as `timestamptz`, so each row is an exact instant.
 
 If any hill fails to sync, the sync route answers 502 and lists the hill IDs. The hills that worked keep their new data.
 
 ## Powder Score
-Each hour starts at 50 and is adjusted by the forecast (see `src/db-connection/powder-score-calculator.ts`):
+The score depends on the snow a hill has built up as well as on the current weather. `src/lib/powder-score.ts` steps each hill hour by hour and tracks natural snow, untracked fresh snow, surface water and ice. Then it multiplies four factors, each from 0 to 1:
+
+`score = 100 × base × lifts × surface × (0.5 + 0.5 × powder)`
 
 | Factor | Effect |
 | --- | --- |
-| Snow base | Under 0.10 m of snow on the ground scores 0, regardless of anything else |
-| Temperature | Best between −3 and −15 °C; above 0 °C takes points off quickly |
-| Snowfall | More fresh snow adds more points, with a bonus when it's cold enough to stay light |
-| Rain | Any rain costs points; freezing rain costs the most |
-| Wind & gusts | Points off as wind passes 15 km/h and gusts pass 25 km/h |
+| Base | 0 at 15 cm or less, 1 from 40 cm |
+| Lifts | Falls as gusts pass 40 km/h, and reaches 0.1 at 90 km/h |
+| Surface | Falls with ice, warmth and rain. Fresh snow buries ice |
+| Powder | Rises with the depth of untracked snow, most for light snow near 80 kg/m³ |
 
-The final score is clamped to 0–100.
+A groomed hill with a full base and no new snow scores 50. Skiers, wind, melt, rain and settling use up fresh snow.
+
+A day's score is the mean over the hill's opening hours, and its peak is the best of those hours.
+
+The snowpack constants (`SNOWPACK`) were fitted to Ontario station records by `scripts/fit.ts`. Do not change them by hand. To refit, download the NOAA files the script names and run `node scripts/fit.ts <folder>`.
 
 ## Installation & Guide
 
@@ -149,7 +154,7 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `GET` / `POST` / `DELETE /api/session` | Session for GET and DELETE | Current user, log in, log out |
 | `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
 | `GET /api/predictor-score` | Bearer | Calculate and store powder scores |
-| `GET /api/clean-up-weather` | Bearer | Delete past forecast hours |
+| `GET /api/clean-up-weather` | Bearer | Delete past forecast days |
 
 ## Project Structure
 ```
@@ -163,8 +168,7 @@ src/
 ├── db-connection/
 │   ├── db.ts                # Neon client
 │   ├── auth.ts              # Password hashing and login sessions
-│   ├── hill-summaries.ts    # Today's summary per hill
-│   └── powder-score-calculator.ts
+│   └── hill-summaries.ts    # Today's summary per hill
 ├── lib/                     # Shared hill helpers and data-fetching hook
 └── sql-schema/schema.sql    # Database schema
 ```

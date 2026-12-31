@@ -1,116 +1,58 @@
-import {sql} from "@/db-connection/db";
-import { calculatePowderScore } from "@/db-connection/powder-score-calculator";
+import { sql } from "@/db-connection/db";
 import { isCronRequest } from "@/lib/cron-auth";
+import { type ModelState, type OpeningHours, type ScoredHour, runHill } from "@/lib/hill-model";
+import type { WeatherHour } from "@/lib/open-meteo";
 
 export const dynamic = "force-dynamic";
 
-type weatherRow = {
-    hill_id: number;
-    timestamp: string;
-    temperature_2m: number | null;
-    wind_speed_10m: number | null;
-    wind_gusts_10m: number | null;
-    rain: number | null;
-    snowfall: number | null;
-    snow_depth: number | null;
-};
+const saveScores = (hillId: number, hours: ScoredHour[]) => sql`
+    INSERT INTO powder_prediction_score (
+        hill_id, timestamp, powder_score, base_cm, fresh_cm, part_base, part_lift, part_surface, part_powder, density)
+    SELECT ${hillId}, * FROM unnest(
+        ${hours.map((h) => h.time)}::timestamptz[],
+        ${hours.map((h) => h.parts.score)}::float8[],
+        ${hours.map((h) => h.baseCm)}::float8[],
+        ${hours.map((h) => h.freshCm)}::float8[],
+        ${hours.map((h) => h.parts.base)}::float8[],
+        ${hours.map((h) => h.parts.lift)}::float8[],
+        ${hours.map((h) => h.parts.surface)}::float8[],
+        ${hours.map((h) => h.parts.powder)}::float8[],
+        ${hours.map((h) => h.parts.density)}::float8[])
+    ON CONFLICT (hill_id, timestamp) DO UPDATE SET
+        powder_score = EXCLUDED.powder_score,
+        base_cm = EXCLUDED.base_cm,
+        fresh_cm = EXCLUDED.fresh_cm,
+        part_base = EXCLUDED.part_base,
+        part_lift = EXCLUDED.part_lift,
+        part_surface = EXCLUDED.part_surface,
+        part_powder = EXCLUDED.part_powder,
+        density = EXCLUDED.density`;
 
-type DbWeatherRow = {
-    hill_id: number | string;
-    timestamp: string;
-    temperature_2m: number | string | null;
-    wind_speed_10m: number | string | null;
-    wind_gusts_10m: number | string | null;
-    rain: number | string | null;
-    snowfall: number | string | null;
-    snow_depth: number | string | null;
-};
+type Hill = OpeningHours & { id: number; state: ModelState };
 
-type PowderScoreRow = {
-    hill_id: number;
-    timestamp: string;
-    powder_score: number;
-};
+export async function GET(req: Request) {
+    if (!isCronRequest(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-async function upsertPowderScores(rows: PowderScoreRow[]) {
-    if (rows.length === 0) return;
-
-    const hillIds = rows.map((row) => row.hill_id);
-    const timestamps = rows.map((row) => row.timestamp);
-    const powderScores = rows.map((row) => row.powder_score);
-
-    await sql`
-        INSERT INTO powder_prediction_score (hill_id, timestamp, powder_score)
-        SELECT
-            input.hill_id,
-            input.timestamp,
-            input.powder_score
-        FROM unnest(
-            ${hillIds}::int[],
-            ${timestamps}::timestamptz[],
-            ${powderScores}::double precision[]
-        ) AS input(
-            hill_id,
-            timestamp,
-            powder_score
-        )
-        ON CONFLICT(hill_id, timestamp)
-        DO UPDATE SET
-            powder_score = EXCLUDED.powder_score
-    `;
-}
-
-export async function GET(req: Request){
-    if (!isCronRequest(req)) {
-        return Response.json({error: "Unauthorized"}, {status: 401});
-    }
     try {
-        const rows = await sql`
-        SELECT
-            hill_id,
-            timestamp,
-            temperature_2m,
-            wind_speed_10m,
-            wind_gusts_10m,
-            snowfall,
-            rain,
-            snow_depth
-        FROM hill_conditions
-        WHERE timestamp >= date_trunc('hour', now())
-        ORDER BY hill_id, timestamp`;
-        
-        const conditions: weatherRow[] = (rows as DbWeatherRow[]).map((row) => ({
-            hill_id: Number(row.hill_id),
-            timestamp: row.timestamp,
-            temperature_2m: row.temperature_2m === null ? null : Number(row.temperature_2m),
-            wind_speed_10m: row.wind_speed_10m === null ? null : Number(row.wind_speed_10m),
-            wind_gusts_10m: row.wind_gusts_10m === null ? null : Number(row.wind_gusts_10m),
-            snowfall: row.snowfall === null ? null : Number(row.snowfall),
-            rain: row.rain === null ? null : Number(row.rain),
-            snow_depth: row.snow_depth === null ? null : Number(row.snow_depth),
-        }));
+        // A hill with no state has never synced, so there is nothing to score yet.
+        const [hills, conditions] = await sql.transaction([
+            sql`SELECT h.id, h.open_time, h.close_time, s.state FROM hills h JOIN hill_state s ON s.hill_id = h.id`,
+            sql`SELECT c.*, to_json(c.timestamp AT TIME ZONE 'UTC') #>> '{}' || 'Z' AS time
+                FROM hill_conditions c JOIN hill_state s ON s.hill_id = c.hill_id
+                WHERE c.timestamp > s.as_of
+                ORDER BY c.timestamp`,
+        ]);
+        const hoursByHill = Map.groupBy(conditions, (c) => c.hill_id);
 
-        const powderScoreRows: PowderScoreRow[] = conditions.map((row) => ({
-            hill_id: row.hill_id,
-            timestamp: row.timestamp,
-            powder_score: calculatePowderScore(row),
-        }));
-
-        await upsertPowderScores(powderScoreRows);
-        return Response.json({
-            success: true,
-            message: "Success to calculate and insert scores"
+        const writes = (hills as Hill[]).flatMap((hill) => {
+            const hours = (hoursByHill.get(hill.id) ?? []) as WeatherHour[];
+            const { scored } = runHill(hill.state, hours, hill);
+            return scored.length > 0 ? [saveScores(hill.id, scored)] : [];
         });
-    
-    } catch (error){
-        console.error("Error", error);
-        return Response.json({
-            success: false,
-            message: "Score calculation failed",
-            },
-            {status: 500}
-        );
+        if (writes.length > 0) await sql.transaction(writes);
+        return Response.json({ success: true, message: `Scored ${writes.length} hills` });
+    } catch (error) {
+        console.error("Score calculation failed:", error);
+        return Response.json({ success: false, message: "Score calculation failed" }, { status: 500 });
     }
-        
-
 }

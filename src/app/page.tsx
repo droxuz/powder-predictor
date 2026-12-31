@@ -7,10 +7,10 @@ import { useApi } from "@/lib/useApi";
 import { type HillOverview, fmt, weatherFrom, weatherIcon } from "@/lib/hills";
 
 const FACTORS = [
-    { title: "Fresh snow", body: "New snowfall in the last hour pushes the score up, more if it's cold enough to stay light." },
-    { title: "Cold air", body: "Between −3 and −15 °C is the sweet spot. Above freezing, snow turns heavy and wet." },
-    { title: "No rain", body: "Rain, and freezing rain most of all, takes the biggest bite out of the score." },
-    { title: "Calm wind", body: "Strong gusts strip snow off the runs and can close the lifts." },
+    { title: "Fresh snow", body: "Untracked snow adds up hour by hour until skiers, wind or warmth use it up. Light, cold snow counts most." },
+    { title: "Deep base", body: "Under 15 cm of base scores 0. From 40 cm up, the base stops holding a hill back." },
+    { title: "Soft surface", body: "Rain and melt that freeze again leave ice. It stays in the score until new snow buries it." },
+    { title: "Running lifts", body: "Gusts past 40 km/h start to slow the lifts. By 90 km/h they are likely closed." },
 ];
 
 export default function Home() {
@@ -62,7 +62,7 @@ export default function Home() {
                 <section className="mt-20">
                     <h2 className="font-display text-3xl sm:text-4xl">What goes into the score</h2>
                     <p className="mt-2 max-w-xl font-semibold text-ink/70">
-                        Each hour gets a number from 0 to 100. No snow base on the ground means a 0, whatever the sky is doing.
+                        Each hour gets a number from 0 to 100. A well-covered, groomed hill with no new snow sits at 50, and fresh powder takes it up from there.
                     </p>
                     <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
                         {FACTORS.map((f) => (
@@ -76,7 +76,7 @@ export default function Home() {
             </main>
 
             <footer className="border-t border-ink/10 py-8 text-center text-sm font-semibold text-ink/60">
-                Forecasts from Open-Meteo, refreshed through the day.
+                Forecasts from Open-Meteo, refreshed every night.
             </footer>
         </>
     );

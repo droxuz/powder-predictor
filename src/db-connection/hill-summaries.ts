@@ -1,35 +1,12 @@
 import { sql } from "@/db-connection/db";
 import { type HillOverview, liftRisk } from "@/lib/hills";
 import { torontoDay } from "@/lib/toronto";
+import { whyBullets } from "@/lib/why-bullets";
 
 const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
 
 /** "09:00:00" as "9:00". */
 const formatTime = (time: unknown) => (time ? String(time).slice(0, 5).replace(/^0/, "") : null);
-
-function whyBullets(hill: Pick<HillOverview, "avg_powder_score" | "daily_snowfall" | "daily_rain" | "max_temp" | "max_wind">) {
-    const rain = hill.daily_rain ?? 0;
-    const maxTemp = hill.max_temp ?? 0;
-    const wind = hill.max_wind ?? 0;
-
-    // If unskiable, lead with that and skip misleading weather detail
-    if ((hill.avg_powder_score ?? 0) === 0) {
-        const reasons = ["Not skiable — insufficient snow base"];
-        if (rain > 0) reasons.push(`${rain.toFixed(1)} mm of rain detected`);
-        if (maxTemp > 5) reasons.push(`Warm temps up to ${maxTemp.toFixed(1)} °C — snow melting`);
-        return reasons;
-    }
-
-    const reasons = [
-        (hill.daily_snowfall ?? 0) > 0 ? `${hill.daily_snowfall!.toFixed(1)} cm of fresh snowfall today` : "No new snowfall today",
-    ];
-    if (maxTemp < -3) reasons.push("Temps staying below −3 °C — low melt risk");
-    else if (maxTemp >= 0) reasons.push("Temps near or above 0 °C — watch for soft snow");
-    reasons.push(rain === 0 ? "No rain detected" : `${rain.toFixed(1)} mm of rain — possible icy patches`);
-    if (wind >= 65) reasons.push(`Strong gusts up to ${wind} km/h — lift closures possible`);
-    else if (wind >= 40) reasons.push(`Moderate wind up to ${wind} km/h`);
-    return reasons.slice(0, 3);
-}
 
 /** Today's summary for every hill, or for one, best score first. "Today" is the Ontario day containing `now`. */
 export async function hillSummaries(now: Date, hillId: number | null = null): Promise<HillOverview[]> {
@@ -40,7 +17,7 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
                    (${day}::date + 1)::timestamp AT TIME ZONE 'America/Toronto' AS ends
         )
         SELECT h.id, h.name, h.location, h.latitude, h.longitude, h.description, h.open_time, h.close_time,
-               w.*, s.*, b.best_hour
+               w.*, s.*, p.*, b.best_hour
         FROM hills h
         CROSS JOIN today
         LEFT JOIN LATERAL (
@@ -51,10 +28,25 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             WHERE hill_id = h.id AND timestamp >= today.starts AND timestamp < today.ends
         ) w ON true
         LEFT JOIN LATERAL (
+            -- Opening hours only: nobody skis the 3 am score.
             SELECT MAX(powder_score) AS max_powder_score, AVG(powder_score) AS avg_powder_score
             FROM powder_prediction_score
             WHERE hill_id = h.id AND timestamp >= today.starts AND timestamp < today.ends
+              AND (timestamp AT TIME ZONE 'America/Toronto')::time >= h.open_time
+              AND (timestamp AT TIME ZONE 'America/Toronto')::time < h.close_time
         ) s ON true
+        LEFT JOIN LATERAL (
+            SELECT p.base_cm, p.fresh_cm, p.part_base, p.part_lift, p.part_surface, p.part_powder, p.density,
+                   c.temperature_2m AS peak_temp, c.rain AS peak_rain
+            FROM powder_prediction_score p
+            JOIN hill_conditions c ON c.hill_id = p.hill_id AND c.timestamp = p.timestamp
+            WHERE p.hill_id = h.id AND p.timestamp >= today.starts AND p.timestamp < today.ends
+              AND (p.timestamp AT TIME ZONE 'America/Toronto')::time >= h.open_time
+              AND (p.timestamp AT TIME ZONE 'America/Toronto')::time < h.close_time
+              AND p.part_base IS NOT NULL
+            ORDER BY p.powder_score DESC, p.timestamp
+            LIMIT 1
+        ) p ON true
         LEFT JOIN LATERAL (
             -- The best two hours in a row that are not over, fit inside opening hours and average 40 or more.
             SELECT date_part('hour', a.timestamp AT TIME ZONE 'America/Toronto')::int AS best_hour
@@ -95,7 +87,17 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             ...hill,
             lift_risk: liftRisk(hill.max_wind),
             best_window: row.best_hour === null ? null : `${row.best_hour}:00 – ${row.best_hour + 2}:00`,
-            why_bullets: whyBullets(hill),
+            why_bullets: row.part_base === null ? null : whyBullets({
+                base: row.part_base,
+                lift: row.part_lift,
+                surface: row.part_surface,
+                powder: row.part_powder,
+                density: row.density,
+                baseCm: row.base_cm,
+                freshCm: row.fresh_cm,
+                temp: row.peak_temp ?? 0,
+                rainMm: row.peak_rain ?? 0,
+            }),
         };
     });
 }

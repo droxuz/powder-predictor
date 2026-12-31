@@ -1,9 +1,9 @@
 // Fits SNOWPACK in powder-score.ts to Ontario winters and cross-validates by leaving out one season at a time.
 // Data: NOAA GHCN-Daily, one CSV per station id below:
 //   https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_station/<ID>.csv
-// Run: node --experimental-strip-types fit.ts <folder with the CSVs>   (about 1 minute)
+// Run: node scripts/fit.ts <folder with the CSVs>   (about 1 minute)
 import { readFileSync } from "node:fs";
-import { newState, stepSnowpack } from "./powder-score.ts";
+import { newState, stepSnowpack } from "../src/lib/powder-score.ts";
 const names:any={CAN06111769:"Coldwater Warminster",CAN06117684:"Shanty Bay",CAN06115811:"Orillia Brain",CAN06114979:"Markdale",CAN06118240:"Thornbury",CAN06110556:"Barrie Landfill",CAN06119055:"Udora",CAN06142400:"Fergus Shand Dam",CAN06142402:"Fergus MOE",CAN06110480:"Baldwin",CAN0615S001:"Toronto North York",CAN06158731:"Toronto Pearson"};
 const dir=process.argv[2]; const iso=(d:Date)=>d.toISOString().slice(0,10).replace(/-/g,"");
 type Day={tx:number,tn:number,snow:number,rain:number,obs:number|null,i:number}; type Win={st:string,season:number,days:Day[]};

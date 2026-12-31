@@ -1,3 +1,5 @@
+import { vi } from "vitest";
+import { torontoDay } from "@/lib/toronto";
 import type { WeatherHour } from "@/lib/open-meteo";
 
 type Fields = Partial<Omit<WeatherHour, "time">>;
@@ -21,3 +23,16 @@ export const openMeteoBody = (hours: TestHour[]) => ({
 
 export const cron = (path = "http://localhost/api") =>
     new Request(path, { headers: { authorization: "Bearer test-token" } });
+
+/** Weather for the hour starting at a UTC ISO time. */
+export type Change = (time: string) => Fields;
+
+/** Answers Open-Meteo requests with the days they ask for, counted from today in winter Toronto time. */
+export function serveWeather(change: Change) {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+        const pastDays = Number(new URL(url).searchParams.get("past_days"));
+        const start = Date.parse(`${torontoDay()}T05:00:00Z`) - pastDays * 86_400_000;
+        const iso = (i: number) => new Date(start + i * 3_600_000).toISOString();
+        return Response.json(openMeteoBody(hoursFrom(iso(0), (pastDays + 7) * 24, (i) => change(iso(i)))));
+    }));
+}
