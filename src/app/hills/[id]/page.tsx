@@ -8,7 +8,7 @@ import ScoreSticker from "@/components/ScoreSticker";
 import HillForecastCharts from "@/components/HillForecastCharts";
 import ConditionReports from "@/components/ConditionReports";
 import { useApi } from "@/lib/useApi";
-import { type HillDetail, baseDepth, baseSource, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
+import { type HillDetail, baseDepth, baseSource, betterThan, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
 
 const RANGES = [1, 3, 7] as const;
 
@@ -68,6 +68,9 @@ export default function HillDetailPage() {
                     <section className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
                         <p className="max-w-2xl text-lg leading-relaxed text-ink/80">
                             {hill.description ?? "No description for this hill yet."}
+                            {!!hill.better_than_percent && (
+                                <strong className="mt-3 block text-pine">{betterThan(hill.better_than_percent)}.</strong>
+                            )}
                         </p>
                         <p className="shrink-0 rounded-full bg-white px-5 py-3 font-extrabold shadow-[0_4px_0_#DCE4F0]">
                             <span className={open ? "text-pine" : "text-signal"}>● {open === null ? "Hours unknown" : hill.closed ? "Not running" : open ? "Open now" : "Closed now"}</span>

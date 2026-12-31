@@ -19,6 +19,8 @@ export type HillOverview = {
     /** A recent report says the hill is not running. */
     closed: boolean;
     base: ShownBase | null;
+    /** Share of days within a week of this date, in earlier winters, that scored lower than today. */
+    better_than_percent: number | null;
     best_window: string | null;
     why_bullets: string[] | null;
     open_time: string | null;
@@ -89,6 +91,10 @@ export const fmt = (v: number | null, unit = "", decimals = 0) =>
     v === null ? "--" : `${v.toFixed(decimals)}${unit}`;
 
 const shortDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric" });
+
+export const betterThan = (percent: number) => `Better than ${percent}% of days this time of year`;
+
+export type ForecastAccuracy = { lead_days: number; days: number; mean_error: number; bias: number };
 
 /** "30 to 55 cm" */
 export const baseDepth = (b: ShownBase | null) =>

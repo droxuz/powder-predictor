@@ -1,6 +1,7 @@
 import { sql } from "@/db-connection/db";
+import { type LatestBases, baseDepthAt, trustedBase } from "@/lib/base-depth";
 import { isCronRequest } from "@/lib/cron-auth";
-import { type ModelState, type OpeningHours, emptyHill, runHill } from "@/lib/hill-model";
+import { type ModelState, type OpeningHours, dayScores, emptyHill, runHill } from "@/lib/hill-model";
 import { MAX_PAST_DAYS, type Place, type WeatherHour, fetchForecast } from "@/lib/open-meteo";
 import { torontoDay } from "@/lib/toronto";
 
@@ -29,7 +30,13 @@ const saveState = (hillId: number, asOf: string, state: ModelState) => sql`
     ON CONFLICT (hill_id) DO UPDATE SET as_of = EXCLUDED.as_of, state = EXCLUDED.state
     WHERE hill_state.as_of < EXCLUDED.as_of`;
 
-type Hill = Place & OpeningHours & { id: number; as_of: Date | null; state: ModelState | null };
+/** Sets the score a finished day really had beside every forecast made for it. */
+const logActual = (hillId: number, days: Map<string, number>) => sql`
+    UPDATE forecast_scores f SET actual_score = d.score
+    FROM unnest(${[...days.keys()]}::date[], ${[...days.values()]}::float8[]) AS d(day, score)
+    WHERE f.hill_id = ${hillId} AND f.day = d.day`;
+
+type Hill = Place & OpeningHours & LatestBases & { id: number; as_of: Date | null; state: ModelState | null };
 
 const HOUR = 3_600_000;
 
@@ -51,8 +58,10 @@ async function syncHill(hill: Hill, now: Date) {
 
     const writes = [saveConditions(hill.id, hours.slice(start))];
     if (past.length > 0) {
-        const { state } = runHill(known ? hill.state! : emptyHill(), past, hill);
-        writes.push(saveState(hill.id, past[past.length - 1].time, state));
+        const base = trustedBase(hill, now);
+        const { state, scored } = runHill(known ? hill.state! : emptyHill(), past, hill, (time, modelCm) =>
+            baseDepthAt(base, time, modelCm));
+        writes.push(saveState(hill.id, past[past.length - 1].time, state), logActual(hill.id, dayScores(scored)));
     }
     await sql.transaction(writes);
 }
@@ -62,8 +71,10 @@ export async function GET(req: Request) {
 
     try {
         const hills = await sql`
-            SELECT h.id, h.latitude, h.longitude, h.open_time, h.close_time, s.as_of, s.state
-            FROM hills h LEFT JOIN hill_state s ON s.hill_id = h.id
+            SELECT h.id, h.latitude, h.longitude, h.open_time, h.close_time, s.as_of, s.state, b.*
+            FROM hills h
+            LEFT JOIN hill_state s ON s.hill_id = h.id
+            JOIN latest_bases b ON b.hill_id = h.id
             ORDER BY h.id`;
         const now = new Date();
         const failed: number[] = [];

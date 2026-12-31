@@ -71,6 +71,7 @@ const makeOverview = (overrides: Partial<HillOverview> = {}): HillOverview => ({
     lift_risk: "Low",
     closed: false,
     base: null,
+    better_than_percent: null,
     best_window: "9am to 11am",
     why_bullets: null,
     open_time: "09:00",
@@ -93,6 +94,7 @@ const makeDetail = (at: Date, overrides: Partial<HillDetail> = {}): HillDetail =
     lift_risk: "Low",
     closed: false,
     base: null,
+    better_than_percent: null,
     open_time: "09:00",
     close_time: "21:00",
     hourly: [

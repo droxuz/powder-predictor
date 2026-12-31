@@ -2,6 +2,7 @@
   "name": "powder-predictor",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,6 +10,7 @@
     "lint": "eslint",
     "test": "vitest run && node --test src/lib/powder-score.test.ts",
     "migrate": "node scripts/migrate.ts",
+    "season-model": "node scripts/season-model.ts",
     "db:local": "node scripts/local-db.ts"
   },
   "dependencies": {

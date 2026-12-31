@@ -1,6 +1,7 @@
 import { sql } from "@/db-connection/db";
 import { type LatestBases, isClosed, shownBase, trustedBase } from "@/lib/base-depth";
 import { type HillOverview, liftRisk } from "@/lib/hills";
+import { seasonDay } from "@/lib/season";
 import { torontoDay } from "@/lib/toronto";
 import { whyBullets } from "@/lib/why-bullets";
 
@@ -9,16 +10,20 @@ const num = (value: unknown) => (value === null || value === undefined ? null : 
 /** "09:00:00" as "9:00". */
 const formatTime = (time: unknown) => (time ? String(time).slice(0, 5).replace(/^0/, "") : null);
 
+/** Fewer past days than this make a percentile meaningless. */
+const MIN_PAST_DAYS = 45;
+
 /** Today's summary for every hill, or for one. Open hills come first, then the best score. "Today" is the Ontario day containing `now`. */
 export async function hillSummaries(now: Date, hillId: number | null = null): Promise<HillOverview[]> {
     const day = torontoDay(now);
+    const at = seasonDay(day);
     const rows = await sql`
         WITH today AS (
             SELECT (${day}::date)::timestamp AT TIME ZONE 'America/Toronto' AS starts,
                    (${day}::date + 1)::timestamp AT TIME ZONE 'America/Toronto' AS ends
         )
         SELECT h.id, h.name, h.location, h.latitude, h.longitude, h.description, h.open_time, h.close_time,
-               w.*, s.*, p.*, n.base_now, b.best_hour, lb.*
+               w.*, s.*, p.*, n.base_now, b.best_hour, y.*, lb.*
         FROM hills h
         CROSS JOIN today
         JOIN latest_bases lb ON lb.hill_id = h.id
@@ -68,6 +73,13 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             ORDER BY a.powder_score + b.powder_score DESC, a.timestamp
             LIMIT 1
         ) b ON true
+        LEFT JOIN LATERAL (
+            -- Earlier winters only, so today never counts towards its own rank.
+            SELECT count(*)::int AS past_days, count(*) FILTER (WHERE score < s.avg_powder_score)::int AS past_worse
+            FROM season_scores
+            WHERE hill_id = h.id AND season < ${at?.season ?? null}::int
+              AND season_day BETWEEN ${at?.day ?? null}::int - 7 AND ${at?.day ?? null}::int + 7
+        ) y ON true
         WHERE ${hillId}::int IS NULL OR h.id = ${hillId}::int
         ORDER BY s.max_powder_score DESC NULLS LAST, h.name`;
 
@@ -96,6 +108,10 @@ export async function hillSummaries(now: Date, hillId: number | null = null): Pr
             lift_risk: liftRisk(hill.max_wind),
             closed,
             base: shownBase(trustedBase(bases, now), row.base_now ?? row.base_cm, now),
+            better_than_percent:
+                hill.avg_powder_score === null || row.past_days < MIN_PAST_DAYS
+                    ? null
+                    : Math.round((100 * row.past_worse) / row.past_days),
             best_window: closed || row.best_hour === null ? null : `${row.best_hour}:00 – ${row.best_hour + 2}:00`,
             why_bullets: row.part_base === null ? null : whyBullets({
                 base: row.part_base,

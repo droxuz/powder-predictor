@@ -4,7 +4,7 @@ import Link from "next/link";
 import WeatherSky from "@/components/WeatherSky";
 import ScoreSticker from "@/components/ScoreSticker";
 import { useApi } from "@/lib/useApi";
-import { type HillOverview, fmt, weatherFrom, weatherIcon } from "@/lib/hills";
+import { type ForecastAccuracy, type HillOverview, betterThan, fmt, weatherFrom, weatherIcon } from "@/lib/hills";
 
 const FACTORS = [
     { title: "Fresh snow", body: "Untracked snow adds up hour by hour until skiers, wind or warmth use it up. Light, cold snow counts most." },
@@ -15,6 +15,8 @@ const FACTORS = [
 
 export default function Home() {
     const { data: hills } = useApi<HillOverview[]>("/api/hills");
+    const { data: accuracy } = useApi<ForecastAccuracy[]>("/api/forecast-accuracy");
+    const ahead = Array.isArray(accuracy) ? accuracy.filter((a) => a.lead_days > 0) : [];
     const pick = hills?.find((h) => !h.closed);
     const weather = pick ? weatherFrom(pick.daily_snowfall, pick.daily_rain) : "snow";
 
@@ -54,6 +56,9 @@ export default function Home() {
                                     `. ${fmt(pick.daily_snowfall, " cm", 1)} new snow, ${fmt(pick.min_temp)} to ${fmt(pick.max_temp, "°C")}`}
                                 {pick.best_window && `, best from ${pick.best_window}`}
                             </p>
+                            {!!pick.better_than_percent && (
+                                <p className="mt-1 font-bold text-pine">{betterThan(pick.better_than_percent)}</p>
+                            )}
                             <p className="mt-3 font-extrabold text-[#2A7BC0] underline underline-offset-4">Open the forecast</p>
                         </div>
                     </Link>
@@ -73,6 +78,23 @@ export default function Home() {
                         ))}
                     </dl>
                 </section>
+
+                {ahead.length > 0 && (
+                    <section className="mt-20">
+                        <h2 className="font-display text-3xl sm:text-4xl">How close the forecast gets</h2>
+                        <p className="mt-2 max-w-xl font-semibold text-ink/70">
+                            The average gap between a day&rsquo;s forecast score and the score its real weather gave.
+                        </p>
+                        <dl className="mt-10 grid grid-cols-2 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
+                            {ahead.map((a) => (
+                                <div key={a.lead_days} className="border-l-4 border-dotted border-ink/15 pl-4">
+                                    <dt className="text-sm font-bold text-ink/60">{a.lead_days === 1 ? "1 day" : `${a.lead_days} days`} ahead</dt>
+                                    <dd className="mt-1 font-display text-2xl">±{fmt(a.mean_error)}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </section>
+                )}
             </main>
 
             <footer className="border-t border-ink/10 py-8 text-center text-sm font-semibold text-ink/60">

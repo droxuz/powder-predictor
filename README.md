@@ -53,6 +53,12 @@ The score depends on the snow a hill has built up as well as on the current weat
 | Surface | Falls with ice, warmth and rain. Fresh snow buries ice |
 | Powder | Rises with the depth of untracked snow, most for light snow near 80 kg/m³ |
 
+A groomed hill with a full base and no new snow scores 50. Skiers, wind, melt, rain and settling use up fresh snow.
+
+A day's score is the mean over the hill's opening hours, and its peak is the best of those hours.
+
+The snowpack constants (`SNOWPACK`) were fitted to Ontario station records by `scripts/fit.ts`. Do not change them by hand. To refit, download the NOAA files the script names and run `node scripts/fit.ts <folder>`.
+
 ### Where the base depth comes from
 The score uses the first of these it has:
 
@@ -69,12 +75,11 @@ curl -X POST -H "Authorization: Bearer $SECRET_KEY_CRON" -H "Content-Type: appli
   -d '{"hill_id": 1, "base_low_cm": 40, "base_high_cm": 60, "is_open": true}' http://localhost:3000/api/base-reports
 ```
 
-### Fresh snow and time
-A groomed hill with a full base and no new snow scores 50. Skiers, wind, melt, rain and settling use up fresh snow.
+### How today compares
+`npm run season-model` scores the last 10 finished winters for every hill from the Open-Meteo archive and stores them in `season_scores`. "Better than N% of days this time of year" compares today with days within a week of this date in those winters. The current winter is never part of the comparison. Run the script once per new hill and once each summer.
 
-A day's score is the mean over the hill's opening hours, and its peak is the best of those hours.
-
-The snowpack constants (`SNOWPACK`) were fitted to Ontario station records by `scripts/fit.ts`. Do not change them by hand. To refit, download the NOAA files the script names and run `node scripts/fit.ts <folder>`.
+### How good the forecast is
+Each score run logs the day scores it forecasts, up to 6 days ahead, in `forecast_scores`. The next sync adds the score that day's archived weather gave. `GET /api/forecast-accuracy` reports the mean error and bias by days ahead.
 
 ## Installation & Guide
 
@@ -159,6 +164,7 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `npm run lint` | Run ESLint |
 | `npm test` | Run the tests against an in-process Postgres |
 | `npm run migrate` | Apply pending migrations to `MIGRATE_DATABASE_URL` |
+| `npm run season-model` | Fill `season_scores` in `MIGRATE_DATABASE_URL` from past winters |
 | `npm run db:local` | Start a local database for development |
 
 ## API Routes
@@ -170,6 +176,7 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `POST /api/hills/[id]/reports` | Session | Post a condition report (one per hill every 24 hours) |
 | `POST /api/users` | None | Sign up and log in |
 | `GET` / `POST` / `DELETE /api/session` | Session for GET and DELETE | Current user, log in, log out |
+| `GET /api/forecast-accuracy` | None | Mean forecast error and bias by days ahead |
 | `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
 | `GET /api/sync-base` | Bearer | Read base depth from hills' own report pages |
 | `POST /api/base-reports` | Bearer | Enter a hill's base depth or open status by hand |

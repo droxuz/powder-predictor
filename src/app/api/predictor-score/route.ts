@@ -1,8 +1,9 @@
 import { sql } from "@/db-connection/db";
 import { type LatestBases, baseDepthAt, trustedBase } from "@/lib/base-depth";
 import { isCronRequest } from "@/lib/cron-auth";
-import { type ModelState, type OpeningHours, type ScoredHour, runHill } from "@/lib/hill-model";
+import { type ModelState, type OpeningHours, type ScoredHour, dayScores, runHill } from "@/lib/hill-model";
 import type { WeatherHour } from "@/lib/open-meteo";
+import { torontoDay } from "@/lib/toronto";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,14 @@ const saveScores = (hillId: number, hours: ScoredHour[]) => sql`
         part_powder = EXCLUDED.part_powder,
         density = EXCLUDED.density`;
 
+/** Logs each day's score with how many days ahead it was forecast. A later run on the same day replaces it. */
+const logForecast = (hillId: number, today: string, days: Map<string, number>) => sql`
+    INSERT INTO forecast_scores (hill_id, day, lead_days, forecast_score)
+    SELECT ${hillId}, d.day, d.day - ${today}::date, d.score
+    FROM unnest(${[...days.keys()]}::date[], ${[...days.values()]}::float8[]) AS d(day, score)
+    WHERE d.day - ${today}::date BETWEEN 0 AND 6
+    ON CONFLICT (hill_id, day, lead_days) DO UPDATE SET forecast_score = EXCLUDED.forecast_score`;
+
 type Hill = OpeningHours & LatestBases & { id: number; state: ModelState };
 
 export async function GET(req: Request) {
@@ -47,13 +56,14 @@ export async function GET(req: Request) {
         ]);
         const hoursByHill = Map.groupBy(conditions, (c) => c.hill_id);
 
+        const today = torontoDay(now);
         const writes = (hills as Hill[]).flatMap((hill) => {
             const hours = (hoursByHill.get(hill.id) ?? []) as WeatherHour[];
             const base = trustedBase(hill, now);
             const { scored } = runHill(hill.state, hours, hill, (time, modelCm) => baseDepthAt(base, time, modelCm));
-            return scored.length > 0 ? [saveScores(hill.id, scored)] : [];
+            return scored.length > 0 ? [[saveScores(hill.id, scored), logForecast(hill.id, today, dayScores(scored))]] : [];
         });
-        if (writes.length > 0) await sql.transaction(writes);
+        if (writes.length > 0) await sql.transaction(writes.flat());
         return Response.json({ success: true, message: `Scored ${writes.length} hills` });
     } catch (error) {
         console.error("Score calculation failed:", error);

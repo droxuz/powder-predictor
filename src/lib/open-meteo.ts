@@ -50,6 +50,10 @@ async function hourlyFrom(host: string, place: Place, range: string) {
     return parseHourly(await res.json());
 }
 
+/** Archived hours for whole Ontario days, both ends included. */
+export const fetchArchive = (place: Place, start: string, end: string) =>
+    hourlyFrom("archive-api.open-meteo.com/v1/archive", place, `start_date=${start}&end_date=${end}`);
+
 /** The most past days the forecast API serves. */
 export const MAX_PAST_DAYS = 92;
 
