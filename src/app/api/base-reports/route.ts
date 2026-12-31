@@ -1,7 +1,6 @@
 import { sql } from "@/db-connection/db";
 import { isCronRequest } from "@/lib/cron-auth";
-
-const fail = (message: string, status: number) => Response.json({ success: false, message }, { status });
+import { fail, ok } from "@/lib/replies";
 
 const isDepth = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 400;
 
@@ -24,7 +23,7 @@ export async function POST(req: Request) {
             SELECT id, ${low}::float8, ${high}::float8, ${isOpen}::boolean, ${new Date().toISOString()}::timestamptz
             FROM hills WHERE id = ${hillId}
             RETURNING id`;
-        return row ? Response.json({ success: true }, { status: 201 }) : fail("Hill not found", 404);
+        return row ? ok(null, 201) : fail("Hill not found", 404);
     } catch (error) {
         console.error("Saving a base entry failed:", error);
         return fail("Could not save the base", 500);

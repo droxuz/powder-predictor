@@ -1,11 +1,10 @@
 import { sql } from "@/db-connection/db";
 import { hillSummaries } from "@/db-connection/hill-summaries";
 import type { HillDetail } from "@/lib/hills";
+import { fail, okPublic } from "@/lib/replies";
 import { torontoDay } from "@/lib/toronto";
 
 export const dynamic = "force-dynamic";
-
-const fail = (message: string, status: number) => Response.json({ success: false, message }, { status });
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
     const hillId = Number((await context.params).id);
@@ -29,7 +28,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
             ORDER BY c.timestamp`;
 
         const hill: HillDetail = { ...summary, hourly: hourly as HillDetail["hourly"] };
-        return Response.json({ success: true, data: hill });
+        return okPublic(hill);
     } catch (error) {
         console.error("Failed to fetch hill detail:", error);
         return fail("Failed to fetch hill detail", 500);

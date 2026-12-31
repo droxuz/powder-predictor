@@ -8,6 +8,11 @@ export class RequestError extends Error {
 
 const FALLBACK = "Something went wrong. Try again.";
 
+function waitMessage(res: Response) {
+    const minutes = Math.ceil(Number(res.headers.get("retry-after") ?? 60) / 60);
+    return `Too many tries. Wait ${minutes === 1 ? "a minute" : `${minutes} minutes`} and try again.`;
+}
+
 function request(url: string, method: string, body?: unknown) {
     return fetch(url, {
         method,
@@ -18,7 +23,9 @@ function request(url: string, method: string, body?: unknown) {
 
 /** Calls one of our `{ success, data, message }` routes and throws its message on failure. */
 export async function send<T>(url: string, method = "GET", body?: unknown): Promise<T> {
-    const json = await (await request(url, method, body)).json().catch(() => null);
+    const res = await request(url, method, body);
+    if (res.status === 429 && res.headers.has("retry-after")) throw new RequestError(waitMessage(res));
+    const json = await res.json().catch(() => null);
     if (!json?.success) throw new RequestError(json?.message ?? FALLBACK);
     return json.data;
 }
@@ -27,6 +34,7 @@ export async function send<T>(url: string, method = "GET", body?: unknown): Prom
 export async function authPost(path: string, body: object = {}) {
     const res = await request(`/api/auth/${path}`, "POST", body);
     if (res.ok) return;
+    if (res.status === 429) throw new RequestError(waitMessage(res));
     const json = await res.json().catch(() => null);
     throw new RequestError(json?.message ?? FALLBACK, json?.code);
 }

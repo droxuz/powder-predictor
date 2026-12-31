@@ -1,12 +1,15 @@
 import { type Member, currentMember } from "@/db-connection/auth";
-import { fail } from "@/lib/replies";
+import { countWrite } from "@/db-connection/write-limit";
+import { fail, tooMany } from "@/lib/replies";
 
-/** Wraps a route only members may call. The handler runs with the member the session belongs to. */
+/** Wraps a route only members may call, at most 30 writes a minute each. The handler runs with the member the session belongs to. */
 export function memberRoute<Context>(handler: (req: Request, member: Member, context: Context) => Promise<Response>) {
     return async (req: Request, context: Context): Promise<Response> => {
         try {
             const member = await currentMember(req);
             if (!member) return fail("Log in first.", 401);
+            const wait = req.method === "GET" ? null : await countWrite(member.id);
+            if (wait !== null) return tooMany(wait);
             return await handler(req, member, context);
         } catch (error) {
             console.error("Member route failed:", error);

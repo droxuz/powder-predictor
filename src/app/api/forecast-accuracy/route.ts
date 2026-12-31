@@ -1,4 +1,5 @@
 import { sql } from "@/db-connection/db";
+import { fail, okPublic } from "@/lib/replies";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,9 @@ export async function GET() {
             WHERE actual_score IS NOT NULL
             GROUP BY lead_days
             ORDER BY lead_days`;
-        return Response.json({ success: true, data });
+        return okPublic(data);
     } catch (error) {
         console.error("Failed to fetch forecast accuracy:", error);
-        return Response.json({ success: false, message: "Failed to fetch forecast accuracy" }, { status: 500 });
+        return fail("Failed to fetch forecast accuracy", 500);
     }
 }

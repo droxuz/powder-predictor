@@ -1,4 +1,4 @@
--- Better Auth tables, as its own generator writes them. "rateLimit" is used by phase 6.
+-- Better Auth tables, as its own generator writes them.
 CREATE TABLE "user" (
     "id" TEXT PRIMARY KEY,
     "name" TEXT NOT NULL,

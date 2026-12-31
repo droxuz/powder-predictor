@@ -8,6 +8,8 @@ import { NAME_ERROR, PASSWORD_MAX, PASSWORD_MIN, isName } from "@/lib/validation
 
 const baseURL = () => process.env.BETTER_AUTH_URL ?? process.env.APP_BASE_URL ?? "http://localhost:3000";
 
+const HOUR = 3600;
+
 function createAuth() {
     return betterAuth({
         baseURL: baseURL(),
@@ -45,6 +47,20 @@ function createAuth() {
         },
         user: { deleteUser: { enabled: true } },
         session: { expiresIn: 30 * 86_400, updateAge: 86_400 },
+        // Counts live in the database, so they hold across restarts and server instances.
+        rateLimit: {
+            enabled: true,
+            storage: "database",
+            window: 60,
+            max: 30,
+            customRules: {
+                "/sign-in/email": { window: 60, max: 5 },
+                "/sign-up/email": { window: HOUR, max: 3 },
+                "/request-password-reset": { window: HOUR, max: 3 },
+                "/reset-password": { window: HOUR, max: 3 },
+                "/send-verification-email": { window: HOUR, max: 3 },
+            },
+        },
         hooks: {
             // Names are public beside reports, so they follow one safe pattern.
             before: createAuthMiddleware(async (ctx) => {
@@ -53,6 +69,8 @@ function createAuth() {
             }),
         },
         advanced: {
+            // Vercel sets this header itself, so a client cannot fake its address.
+            ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for"] },
             useSecureCookies: true,
             defaultCookieAttributes: { httpOnly: true, secure: true, sameSite: "lax" },
             // Emails go out after the reply, so its timing does not show whether an address has an account.

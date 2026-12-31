@@ -194,6 +194,18 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `GET /api/predictor-score` | Bearer | Calculate and store powder scores |
 | `GET /api/clean-up-weather` | Bearer | Delete past forecast days |
 
+### Limits
+| Request | Limit |
+| --- | --- |
+| Log in | 5 a minute per address |
+| Sign up, ask for a reset, set a new password, resend a confirmation | 3 an hour each per address |
+| Other account requests | 30 a minute per address |
+| Saving hills, rating days, posting reports | 30 a minute per member |
+
+A request over the limit gets a 429 with a `Retry-After` header. Counts are kept in the `rateLimit` table. The client address comes from `x-vercel-forwarded-for`, which Vercel sets. On another host, change `ipAddressHeaders` in `src/db-connection/auth.ts` to a header that host sets, or every visitor shares one count.
+
+The CDN keeps public `GET` replies for 10 minutes.
+
 ## Project Structure
 ```
 src/
@@ -205,6 +217,8 @@ src/
 ├── components/              # UI components and forecast charts
 ├── db-connection/
 │   ├── db.ts                # Neon client
+│   ├── member-route.ts      # Session check and write limit for member routes
+│   ├── neon-dialect.ts      # Lets Better Auth use the Neon client
 │   ├── auth.ts              # Better Auth setup and the current member
 │   └── hill-summaries.ts    # Today's summary per hill
 ├── lib/                     # Shared hill helpers and data-fetching hook

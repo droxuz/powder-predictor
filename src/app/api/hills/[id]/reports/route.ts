@@ -1,6 +1,6 @@
 import { sql } from "@/db-connection/db";
 import { type IdContext, hillIdFrom, memberRoute } from "@/db-connection/member-route";
-import { fail, ok } from "@/lib/replies";
+import { fail, ok, okPublic } from "@/lib/replies";
 import { CONDITIONS, isUserScore } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function GET(_req: Request, context: IdContext) {
     if (hillId === null) return fail("Invalid hill ID", 400);
 
     try {
-        return ok(await sql`
+        return okPublic(await sql`
             SELECT r.id, r.condition, r.user_score, r.created_at, coalesce(m.name, r.author) AS username
             FROM condition_reports r LEFT JOIN "user" m ON m.id = r.member_id
             WHERE r.hill_id = ${hillId} AND r.created_at > now() - interval '3 days'
