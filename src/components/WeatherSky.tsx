@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import SiteNav from "@/components/SiteNav";
 import type { Weather } from "@/lib/hills";
 
 // Integer hash in [0, 1): identical on server and client, so hydration matches.
@@ -25,8 +26,15 @@ export default function WeatherSky({
 }) {
     return (
         <section className={`sky sky-${weather}`} style={{ "--wind": Math.min(wind ?? 0, 70) } as CSSProperties}>
-            {weather === "sun" && <div className="sun" aria-hidden />}
-            {weather === "night" && <div className="moon" aria-hidden />}
+            <div className="relative z-10"><SiteNav /></div>
+
+            {/* The sun/moon gets its own row in the flow, so page text can never wrap into it. */}
+            {(weather === "sun" || weather === "night") && (
+                <div className="pointer-events-none mx-auto flex max-w-6xl justify-end px-6 pb-2">
+                    <div className={weather === "sun" ? "sun" : "moon"} aria-hidden />
+                </div>
+            )}
+
             <div className="fx" aria-hidden>
                 {Array.from({ length: COUNT[weather] }, (_, i) => (
                     <i
