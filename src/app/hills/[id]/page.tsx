@@ -7,7 +7,9 @@ import WeatherSky from "@/components/WeatherSky";
 import ScoreSticker from "@/components/ScoreSticker";
 import HillForecastCharts from "@/components/HillForecastCharts";
 import ConditionReports from "@/components/ConditionReports";
+import HillMemberPanel from "@/components/HillMemberPanel";
 import { useApi } from "@/lib/useApi";
+import { useMember } from "@/lib/useMember";
 import { type HillDetail, baseDepth, baseSource, betterThan, currentSlot, fmt, isOpenNow, nextHours, weatherFrom, weatherWord } from "@/lib/hills";
 
 const RANGES = [1, 3, 7] as const;
@@ -15,6 +17,7 @@ const RANGES = [1, 3, 7] as const;
 export default function HillDetailPage() {
     const { id } = useParams<{ id: string }>();
     const { data: hill, error, loading } = useApi<HillDetail>(id ? `/api/hills/${id}` : null);
+    const { member, refresh } = useMember();
     const [days, setDays] = useState<(typeof RANGES)[number]>(1);
 
     const upcoming = useMemo(() => (hill ? nextHours(hill.hourly, days) : []), [hill, days]);
@@ -87,7 +90,8 @@ export default function HillDetailPage() {
                         ))}
                     </dl>
 
-                    <ConditionReports hillId={hill.id} />
+                    <HillMemberPanel hillId={hill.id} member={member} />
+                    <ConditionReports hillId={hill.id} member={member} onSignIn={refresh} />
                 </main>
             )}
 

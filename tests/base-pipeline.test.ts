@@ -33,7 +33,8 @@ const page = readFileSync("tests/fixtures/mount-st-louis-moonstone.html", "utf8"
 const MSLM = "Mount St. Louis Moonstone";
 
 function serveSite(html = page, robots = "User-agent: *\nDisallow:") {
-    const calls = vi.fn(async (url: string, _init?: RequestInit) => new Response(url.endsWith("/robots.txt") ? robots : html));
+    const calls = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+        new Response(url.endsWith("/robots.txt") ? robots : html));
     vi.stubGlobal("fetch", calls);
     return calls;
 }

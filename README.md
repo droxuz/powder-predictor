@@ -19,6 +19,7 @@ A small Next.js web app that estimates snow conditions at ski hills around the G
 * **Hill detail** (`/hills/[id]`): daily stats, hours of operation, and hourly forecast charts (powder score, temperature, wind, gusts, snowfall, rain, snow depth) over 24 hours, 3 days or 7 days.
 * **Best window**: the best 2-hour block during operating hours where the average score is 40 or higher.
 * **Lift risk**: Low / Moderate / High, based on the day's peak wind speed (under 40 km/h, under 65 km/h, 65+ km/h).
+* **Accounts**: save hills, mark the score that should flag them, rate days and report conditions. Everything else works without one.
 * **"Why" bullets**: plain-language reasons behind each hill's score (untracked snow, base, surface, lifts), read from the stored score parts.
 
 ## Tech Stack
@@ -110,8 +111,8 @@ The main tables are:
 * `hills`: name, location, coordinates, description and hours of operation
 * `hill_conditions`: hourly forecast data per hill
 * `powder_prediction_score`: hourly score per hill
-* `users`: usernames and scrypt password hashes (plain passwords are never stored)
-* `sessions`: SHA-256 hashes of login session tokens, with an expiry
+* `user`, `session`, `account`, `verification`: [Better Auth](https://better-auth.com/) accounts
+* `saved_hills`, `day_ratings`: a member's saved hills with an alert mark, and their 1 to 5 ratings of days
 * `condition_reports`: rider reports of snow conditions per hill, and the rider's own 1 to 10 score
 
 Then add the hills you want to track, for example:
@@ -128,6 +129,10 @@ Create a `.env` file in the project root:
 DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 SECRET_KEY_CRON=some-long-random-string
 APP_BASE_URL=http://localhost:3000
+BETTER_AUTH_SECRET=another-long-random-string
+BETTER_AUTH_URL=http://localhost:3000
+RESEND_API_KEY=
+EMAIL_FROM="Powder Predictor <hello@your-domain>"
 ```
 
 | Variable | Purpose |
@@ -135,6 +140,9 @@ APP_BASE_URL=http://localhost:3000
 | `DATABASE_URL` | Postgres connection string |
 | `SECRET_KEY_CRON` | Bearer token the sync, score and cleanup routes require |
 | `APP_BASE_URL` | Base URL of the deployed app (used by the GitHub Actions workflow) |
+| `BETTER_AUTH_SECRET` | Signs sessions. Use at least 32 random characters. Without it, accounts are off and public pages still work |
+| `BETTER_AUTH_URL` | The site's own address, used in email links. Falls back to `APP_BASE_URL` |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Send confirmation and reset emails through [Resend](https://resend.com/). In development, an email with no key is printed to the console |
 
 ### 4. Run the app
 ```bash
@@ -174,8 +182,11 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `GET /api/hills/[id]` | None | One hill's daily summary plus hourly data for the next 7 days |
 | `GET /api/hills/[id]/reports` | None | Rider condition reports for one hill from the last 3 days |
 | `POST /api/hills/[id]/reports` | Session | Post a condition report (one per hill every 24 hours) |
-| `POST /api/users` | None | Sign up and log in |
-| `GET` / `POST` / `DELETE /api/session` | Session for GET and DELETE | Current user, log in, log out |
+| `/api/auth/*` | Varies | Better Auth: sign up, confirm email, log in and out, reset password, delete account |
+| `GET /api/session` | None | The signed-in member, or null |
+| `GET /api/me/hills` | Session | The member's saved hills |
+| `PUT` / `DELETE /api/me/hills/[id]` | Session | Save a hill with an optional alert mark, or remove it |
+| `GET` / `PUT /api/me/ratings` | Session | The member's day ratings, or rate a day 1 to 5 |
 | `GET /api/forecast-accuracy` | None | Mean forecast error and bias by days ahead |
 | `GET /api/sync-weather` | Bearer | Pull forecasts from Open-Meteo into `hill_conditions` |
 | `GET /api/sync-base` | Bearer | Read base depth from hills' own report pages |
@@ -194,7 +205,7 @@ src/
 ├── components/              # UI components and forecast charts
 ├── db-connection/
 │   ├── db.ts                # Neon client
-│   ├── auth.ts              # Password hashing and login sessions
+│   ├── auth.ts              # Better Auth setup and the current member
 │   └── hill-summaries.ts    # Today's summary per hill
 ├── lib/                     # Shared hill helpers and data-fetching hook
 └── sql-schema/schema.sql    # Database schema
