@@ -9,21 +9,10 @@ export async function GET(req: Request){
   }
 
   try {
-    console.log("Cleanup cutoff:", new Date());
-
-    await sql`BEGIN`;
-
-    await sql`
-      DELETE FROM hill_conditions
-      WHERE timestamp < date_trunc('hour', timezone('America/Toronto', now()))
-    `;
-
-    await sql`
-      DELETE FROM powder_prediction_score
-      WHERE timestamp < date_trunc('hour', timezone('America/Toronto', now()))
-    `;
-
-    await sql`COMMIT`;
+    await sql.transaction([
+      sql`DELETE FROM hill_conditions WHERE timestamp < date_trunc('hour', now())`,
+      sql`DELETE FROM powder_prediction_score WHERE timestamp < date_trunc('hour', now())`,
+    ]);
 
     return Response.json({
       success: true,
@@ -31,10 +20,6 @@ export async function GET(req: Request){
     });
 
   } catch (error) {
-    try {
-      await sql`ROLLBACK`;
-    } catch { }
-
     console.error("Cleanup failed:", error);
 
     return Response.json(

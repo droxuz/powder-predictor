@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sql = vi.hoisted(() => vi.fn());
+const sql = vi.hoisted(() =>
+    Object.assign(vi.fn(), { transaction: vi.fn((queries: Promise<unknown>[]) => Promise.all(queries)) }));
 vi.mock("@/db-connection/db", () => ({ sql }));
 
 import { GET as cleanUp } from "@/app/api/clean-up-weather/route";

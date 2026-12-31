@@ -47,7 +47,7 @@ async function upsertPowderScores(rows: PowderScoreRow[]) {
             input.powder_score
         FROM unnest(
             ${hillIds}::int[],
-            ${timestamps}::timestamp[],
+            ${timestamps}::timestamptz[],
             ${powderScores}::double precision[]
         ) AS input(
             hill_id,
@@ -76,7 +76,7 @@ export async function GET(req: Request){
             rain,
             snow_depth
         FROM hill_conditions
-        WHERE timestamp >= date_trunc('hour', timezone('America/Toronto', now()))
+        WHERE timestamp >= date_trunc('hour', now())
         ORDER BY hill_id, timestamp`;
         
         const conditions: weatherRow[] = (rows as DbWeatherRow[]).map((row) => ({

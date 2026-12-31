@@ -14,12 +14,15 @@ jobs:
           curl -fsSL -X GET "${{ secrets.APP_BASE_URL }}/api/sync-weather" \
           -H "Authorization: Bearer ${{ secrets.SECRET_KEY_CRON }}"
 
+      # Runs even if some hills failed to sync, so the others stay fresh. The job still fails.
       - name: Call predictor-score
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL -X GET "${{ secrets.APP_BASE_URL }}/api/predictor-score" \
           -H "Authorization: Bearer ${{ secrets.SECRET_KEY_CRON }}"
 
       - name: Call cleanup-weather
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSL -X GET "${{ secrets.APP_BASE_URL }}/api/clean-up-weather" \
           -H "Authorization: Bearer ${{ secrets.SECRET_KEY_CRON }}"

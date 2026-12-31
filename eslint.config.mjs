@@ -5,6 +5,10 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Supplied with the scoring plan and kept as written.
+  { files: ["docs/plan/**"], rules: { "@typescript-eslint/no-explicit-any": "off", "@typescript-eslint/no-unused-vars": "off" } },
+  // Tests are plain .ts, so children can only be passed as a prop with full type checking.
+  { files: ["tests/**"], rules: { "react/no-children-prop": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -1,3 +1,5 @@
+import { clockMinutes, torontoMinutes } from "./toronto.ts";
+
 export type LiftRisk = "Low" | "Moderate" | "High" | null;
 
 export type HillOverview = {
@@ -28,6 +30,7 @@ export type HourlySlot = {
     wind_gusts_10m: number | null;
     snowfall: number | null;
     rain: number | null;
+    /** Centimetres of natural snow on the ground, from the weather model. */
     snow_depth: number | null;
 };
 
@@ -35,31 +38,19 @@ export type HillDetail = Omit<HillOverview, "best_window" | "why_bullets"> & {
     hourly: HourlySlot[];
 };
 
-export type Weather = "snow" | "rain" | "sun" | "night";
-
-const torontoClock = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Toronto",
-    hour: "numeric",
-    minute: "numeric",
-    hourCycle: "h23",
-});
-
-/** Minutes since midnight, Ontario time. */
-export function torontoMinutes(at = new Date()) {
-    const parts = torontoClock.formatToParts(at);
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-    return get("hour") * 60 + get("minute");
+export function liftRisk(maxWind: number | null): LiftRisk {
+    if (maxWind === null) return null;
+    if (maxWind < 40) return "Low";
+    if (maxWind < 65) return "Moderate";
+    return "High";
 }
 
-const toMinutes = (t: string) => {
-    const [h, m] = t.split(":").map(Number);
-    return h * 60 + m;
-};
+export type Weather = "snow" | "rain" | "sun" | "night";
 
 export function isOpenNow(open: string | null, close: string | null) {
     if (!open || !close) return null;
     const now = torontoMinutes();
-    return now >= toMinutes(open) && now < toMinutes(close);
+    return now >= clockMinutes(open) && now < clockMinutes(close);
 }
 
 export function weatherFrom(snow: number | null, rain: number | null, at = new Date()): Weather {

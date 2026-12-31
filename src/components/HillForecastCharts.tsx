@@ -13,16 +13,7 @@ import {
     YAxis,
 } from "recharts";
 
-type HourlySlot = {
-    timestamp: string;
-    powder_score: number | null;
-    temperature_2m: number | null;
-    wind_speed_10m: number | null;
-    wind_gusts_10m: number | null;
-    snowfall: number | null;
-    rain: number | null;
-    snow_depth: number | null;
-};
+import type { HourlySlot } from "@/lib/hills";
 
 type HillForecastChartsProps = {
     hourly: HourlySlot[];
@@ -55,10 +46,11 @@ const metricConfig: Record<string, MetricConfig> = {
     snowDepth: { label: "Snow depth", unit: " cm", decimals: 1 },
 };
 
-function formatAxisTimestamp(timestamp: string) {
+export function formatAxisTimestamp(timestamp: string) {
     const date = new Date(timestamp);
 
     return date.toLocaleString("en-CA", {
+        timeZone: "America/Toronto",
         month: "short",
         day: "numeric",
         hour: "numeric",
@@ -69,6 +61,7 @@ function formatTooltipTimestamp(value: unknown) {
     const date = new Date(String(value));
 
     return date.toLocaleString("en-CA", {
+        timeZone: "America/Toronto",
         weekday: "short",
         month: "short",
         day: "numeric",

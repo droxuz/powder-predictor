@@ -36,7 +36,9 @@ A GitHub Actions workflow (`.github/workflows/sync.yml`) runs once a day at 04:0
 2. **`/api/predictor-score`**: scores every upcoming forecast hour and upserts the results into `powder_prediction_score`.
 3. **`/api/clean-up-weather`**: deletes forecast and score rows for hours that have already passed.
 
-The pages read from `/api/hills` and `/api/hills/[id]`, which aggregate the stored data for the current day in the `America/Toronto` time zone.
+The pages read from `/api/hills` and `/api/hills/[id]`, which aggregate the stored data for the current day in the `America/Toronto` time zone. Forecast hours are stored as `timestamptz`, so each row is an exact instant.
+
+If any hill fails to sync, the sync route answers 502 and lists the hill IDs. The hills that worked keep their new data.
 
 ## Powder Score
 Each hour starts at 50 and is adjusted by the forecast (see `src/db-connection/powder-score-calculator.ts`):
@@ -54,7 +56,7 @@ The final score is clamped to 0–100.
 ## Installation & Guide
 
 ### Prerequisites
-* Node.js 20+
+* Node.js 24+
 * A Postgres database (the project uses [Neon](https://neon.tech/), which has a free tier)
 
 ### 1. Clone and install
@@ -65,7 +67,17 @@ npm install
 ```
 
 ### 2. Set up the database
-Run the schema in `src/sql-schema/schema.sql` against your database. It creates six tables:
+Point `MIGRATE_DATABASE_URL` at a local database or a Neon branch, then run the migrations:
+
+```bash
+MIGRATE_DATABASE_URL="postgresql://..." npm run migrate
+```
+
+The script applies `src/sql-schema/schema.sql` to an empty database, then each file in `src/sql-schema/migrations` once. It never reads `DATABASE_URL`, so it cannot change production by accident.
+
+To work with no Neon account, start a local database with `npm run db:local`. Then set `NEON_LOCAL_PROXY=http://127.0.0.1:5488/sql` for the migration and for the app.
+
+The main tables are:
 
 * `hills`: name, location, coordinates, description and hours of operation
 * `hill_conditions`: hourly forecast data per hill
@@ -122,6 +134,9 @@ For the scheduled workflow to run, add `APP_BASE_URL` (your deployed URL) and `S
 | `npm run build` | Build for production |
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the tests against an in-process Postgres |
+| `npm run migrate` | Apply pending migrations to `MIGRATE_DATABASE_URL` |
+| `npm run db:local` | Start a local database for development |
 
 ## API Routes
 | Route | Auth | Description |
@@ -148,7 +163,7 @@ src/
 ├── db-connection/
 │   ├── db.ts                # Neon client
 │   ├── auth.ts              # Password hashing and login sessions
-│   ├── clean-weather.ts     # Normalizes Open-Meteo responses
+│   ├── hill-summaries.ts    # Today's summary per hill
 │   └── powder-score-calculator.ts
 ├── lib/                     # Shared hill helpers and data-fetching hook
 └── sql-schema/schema.sql    # Database schema
