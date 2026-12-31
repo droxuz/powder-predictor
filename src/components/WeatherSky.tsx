@@ -18,19 +18,22 @@ const TREES = [[200, 185], [235, 198], [268, 209], [1240, 209], [1270, 201], [13
 export default function WeatherSky({
     weather,
     wind = 0,
+    orb,
     children,
 }: {
     weather: Weather;
     wind?: number | null;
+    /** What the sun/moon has to stay clear of, besides the text. */
+    orb?: "beside-score" | "above-card";
     children: ReactNode;
 }) {
     return (
         <section className={`sky sky-${weather}`} style={{ "--wind": Math.min(wind ?? 0, 70) } as CSSProperties}>
             <div className="relative z-10"><SiteNav /></div>
 
-            {/* The sun/moon gets its own row in the flow, so page text can never wrap into it. */}
+            {/* Out of the flow, so it never moves the page text. Placed by .orb in globals.css. */}
             {(weather === "sun" || weather === "night") && (
-                <div className="pointer-events-none mx-auto flex max-w-6xl justify-end px-6 pb-2">
+                <div className={orb ? `orb orb-${orb}` : "orb"}>
                     <div className={weather === "sun" ? "sun" : "moon"} aria-hidden />
                 </div>
             )}

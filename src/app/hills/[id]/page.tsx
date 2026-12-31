@@ -45,7 +45,7 @@ export default function HillDetailPage() {
 
     return (
         <>
-            <WeatherSky weather={weather} wind={now?.wind_speed_10m}>
+            <WeatherSky weather={weather} wind={now?.wind_speed_10m} orb="beside-score">
                 <header className="mx-auto flex max-w-6xl flex-col gap-8 px-6 pt-6 pb-[clamp(7rem,20vw,16rem)] md:flex-row md:items-end md:justify-between">
                     <div className="max-w-2xl">
                         <p className="font-bold opacity-80">{hill?.location ?? "Ontario"}</p>

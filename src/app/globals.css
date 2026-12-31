@@ -54,8 +54,19 @@ body {
 .sky-night .fx i { height: auto; top: var(--y); animation: twinkle 3s ease-in-out infinite alternate; }
 .sky-night .fx i::after { position: static; display: block; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
 
-/* Sun and moon sit in their own row below the nav (see WeatherSky.tsx).
+/* Sun and moon float to the side of the text and take up no space. On narrow
+   screens the text is full width, so they sit low over the ridge, inside the
+   header's bottom padding. From 1024px they sit beside the headline.
    The sun's solid disc is about 34% of its width, so 150px keeps it above 48px. */
+.orb {
+  position: absolute; right: 1.5rem; bottom: calc(clamp(6rem, 18vw, 15rem) - 2.25rem);
+  transform: translateY(50%); pointer-events: none;
+}
+.orb-above-card { bottom: calc(clamp(9rem, 26vw, 22rem) - 2.25rem); }
+@media (min-width: 1024px) {
+  .orb { top: 6rem; right: max(1.5rem, (100vw - 72rem) / 2 - 1.5rem); bottom: auto; transform: none; }
+  .orb-beside-score { right: calc(max(1.5rem, (100vw - 72rem) / 2 + 1.5rem) + 12rem); }
+}
 .sun {
   width: clamp(150px, 15vw, 220px); aspect-ratio: 1; border-radius: 50%;
   background:

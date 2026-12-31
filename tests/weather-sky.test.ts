@@ -56,35 +56,6 @@ function evalClamp([min, vw, max]: [number, number, number], viewportWidth: numb
     return Math.min(max, Math.max(min, (vw / 100) * viewportWidth));
 }
 
-function parsePathMinY(d: string): number {
-    const tokens = d.match(/[a-zA-Z]|-?\d+(?:\.\d+)?/g) ?? [];
-    let i = 0;
-    let cmd = "";
-    let y = 0;
-    let minY = Infinity;
-    while (i < tokens.length) {
-        if (/^[a-zA-Z]$/.test(tokens[i])) {
-            cmd = tokens[i++];
-            if (cmd === "Z" || cmd === "z") continue;
-        }
-        if (cmd === "M" || cmd === "L") {
-            i++;
-            y = Number(tokens[i++]);
-        } else if (cmd === "m" || cmd === "l") {
-            i++;
-            y += Number(tokens[i++]);
-        } else if (cmd === "V") {
-            y = Number(tokens[i++]);
-        } else if (cmd === "v") {
-            y += Number(tokens[i++]);
-        } else {
-            throw new Error(`Unsupported SVG path command: ${cmd}`);
-        }
-        minY = Math.min(minY, y);
-    }
-    return minY;
-}
-
 const makeOverview = (overrides: Partial<HillOverview> = {}): HillOverview => ({
     id: 1,
     name: "Blue Mountain",
@@ -155,18 +126,14 @@ describe("WeatherSky layout and weather states", () => {
     it.each([
         ["sun", "sun", 0],
         ["night", "moon", 45],
-    ] as const)("places .%s in its own non-interactive row between SiteNav and children for %s", (weather, cls, fxCount) => {
+    ] as const)("places .%s in an out-of-flow .orb between SiteNav and children for %s", (weather, cls, fxCount) => {
         const html = renderToStaticMarkup(
             createElement(WeatherSky, { weather, wind: 20, children: createElement("header", null, "Heading") }),
         );
 
         expect(html).toContain(`<section class="sky sky-${weather}"`);
         expect(html).toContain('<div class="relative z-10"><nav data-testid="site-nav"></nav></div>');
-        expect(html).toMatch(
-            new RegExp(
-                `<div class="pointer-events-none mx-auto flex max-w-6xl justify-end px-6 pb-2"><div class="${cls}" aria-hidden="true"></div></div>`,
-            ),
-        );
+        expect(html).toContain(`<div class="orb"><div class="${cls}" aria-hidden="true"></div></div>`);
         expect(countMatches(html, /class="sun"/g)).toBe(weather === "sun" ? 1 : 0);
         expect(countMatches(html, /class="moon"/g)).toBe(weather === "night" ? 1 : 0);
         expect(countMatches(html, /<i\b/g)).toBe(fxCount);
@@ -187,7 +154,7 @@ describe("WeatherSky layout and weather states", () => {
         ["snow", 80],
         ["rain", 110],
     ] as Array<[Weather, number]>)(
-        "omits sun/moon row and preserves SiteNav and children wrappers for %s",
+        "omits the sun/moon and preserves SiteNav and children wrappers for %s",
         (weather, fxCount) => {
             const html = renderToStaticMarkup(
                 createElement(WeatherSky, { weather, wind: 10, children: createElement("header", null, "Heading") }),
@@ -198,27 +165,10 @@ describe("WeatherSky layout and weather states", () => {
             expect(html).toContain('<div class="relative z-10"><header>Heading</header></div>');
             expect(html).not.toContain('class="sun"');
             expect(html).not.toContain('class="moon"');
-            expect(html).not.toContain("pointer-events-none");
+            expect(html).not.toContain('class="orb');
             expect(countMatches(html, /<i\b/g)).toBe(fxCount);
         },
     );
-
-    it("keeps the highest SVG ridge peak below the sun/moon row at 1920px", () => {
-        const html = renderToStaticMarkup(
-            createElement(WeatherSky, { weather: "sun", children: createElement("header", null, "H") }),
-        );
-        const paths = [...html.matchAll(/<path[^>]*d="([^"]+)"/g)].map((m) => m[1]);
-        expect(paths.length).toBeGreaterThanOrEqual(3);
-
-        const minY = Math.min(...paths.map(parsePathMinY));
-        const maxPeakFromBottom1920 = ((300 - minY) / 1440) * 1920 - 1;
-
-        // Minimum vertical space from bottom of sun/moon row to bottom of .sky at 1920px:
-        // /hills: pb-2 (8) + pt-6 (24) + h1 (88) + mt-4 (16) + p (28) + pb-[15rem] (240) = 404px
-        // /hills/[id] loading: pb-2 (8) + pt-6 (24) + p (24) + h1 (96 * 0.95) + pb-[16rem] (256) = 403.2px
-        expect(maxPeakFromBottom1920).toBeLessThan(404);
-        expect(maxPeakFromBottom1920).toBeLessThan(403.2);
-    });
 });
 
 describe("page integration via shared WeatherSky", () => {
@@ -282,6 +232,7 @@ describe("page integration via shared WeatherSky", () => {
         if (withLongName) {
             expect(html).toContain(LONG_NAME);
             expect(html).toContain("Right now it");
+            expect(html).toContain('class="orb orb-beside-score"');
             expect(html).toContain("Powder score");
             expect(html.indexOf(`class="${cls}"`)).toBeLessThan(html.indexOf("Powder score"));
         } else {
@@ -300,7 +251,13 @@ describe("page integration via shared WeatherSky", () => {
 });
 
 describe("globals.css invariants for .sun and .moon", () => {
-    it("removes absolute positioning offsets from .sun and .moon while keeping look and reduced motion", () => {
+    it("takes the sun and moon out of the flow so they never push the page text down", () => {
+        const orbRule = extractRule(css, ".orb");
+        expect(orbRule).toMatch(/position:\s*absolute/);
+        expect(orbRule).toMatch(/pointer-events:\s*none/);
+    });
+
+    it("leaves positioning to .orb, not .sun or .moon, while keeping look and reduced motion", () => {
         const skyRule = extractRule(css, ".sky");
         const ridgeRule = extractRule(css, ".ridge");
         const sunRule = extractRule(css, ".sun");

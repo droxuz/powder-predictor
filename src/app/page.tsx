@@ -20,7 +20,7 @@ export default function Home() {
 
     return (
         <>
-            <WeatherSky weather={weather} wind={pick?.max_wind}>
+            <WeatherSky weather={weather} wind={pick?.max_wind} orb="above-card">
                 <header className="mx-auto max-w-6xl px-6 pt-10 pb-[clamp(9rem,26vw,22rem)]">
                     <h1 className="max-w-4xl font-display text-[clamp(3rem,9vw,7.5rem)] leading-[0.95]">
                         Where&rsquo;s the good snow today?
