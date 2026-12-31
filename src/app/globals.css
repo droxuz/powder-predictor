@@ -54,8 +54,10 @@ body {
 .sky-night .fx i { height: auto; top: var(--y); animation: twinkle 3s ease-in-out infinite alternate; }
 .sky-night .fx i::after { position: static; display: block; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
 
+/* Sun and moon sit in their own row below the nav (see WeatherSky.tsx).
+   The sun's solid disc is about 34% of its width, so 150px keeps it above 48px. */
 .sun {
-  position: absolute; top: -12%; right: -8%; width: clamp(220px, 38vw, 540px); aspect-ratio: 1; border-radius: 50%;
+  width: clamp(150px, 15vw, 220px); aspect-ratio: 1; border-radius: 50%;
   background:
     radial-gradient(circle, var(--sun) 0 24%, transparent 25%),
     repeating-conic-gradient(rgba(255, 233, 150, 0.45) 0 7deg, transparent 7deg 20deg);
@@ -63,7 +65,7 @@ body {
   animation: spin 90s linear infinite;
 }
 .moon {
-  position: absolute; top: 14%; right: 34%; width: clamp(56px, 8vw, 110px); aspect-ratio: 1; border-radius: 50%;
+  width: clamp(56px, 8vw, 110px); aspect-ratio: 1; border-radius: 50%;
   box-shadow: inset -22px 10px 0 0 #F6EFC8;
 }
 

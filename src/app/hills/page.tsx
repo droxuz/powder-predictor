@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import WeatherSky from "@/components/WeatherSky";
-import SiteNav from "@/components/SiteNav";
 import ScoreSticker from "@/components/ScoreSticker";
 import { useApi } from "@/lib/useApi";
 import { type HillOverview, fmt, isOpenNow, tier, weatherFrom, weatherIcon } from "@/lib/hills";
@@ -17,7 +16,6 @@ export default function HillsPage() {
     return (
         <>
             <WeatherSky weather={weatherFrom(snow, rain)} wind={wind}>
-                <SiteNav />
                 <header className="mx-auto max-w-6xl px-6 pt-6 pb-[clamp(6rem,18vw,15rem)]">
                     <h1 className="font-display text-[clamp(2.75rem,7vw,5.5rem)] leading-none">Today on the hills</h1>
                     <p className="mt-4 max-w-lg text-lg font-semibold opacity-90">
